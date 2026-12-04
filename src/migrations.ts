@@ -13,6 +13,15 @@ const record = (table: string, fields = '') => `
     updated_at text not null default ${NOW}
   );`
 
+// A protected label at a fixed id. A label the user added at that id moves to a free one, with its Relations;
+// one the user already gave the same forward reading becomes it, keeping its readings and Relations.
+const seedLabel = (id: number, forward: string, reverse: string) => `
+  update relation set label_id = (select max(id) + 1 from label) where label_id = ${id};
+  update label set id = (select max(id) + 1 from label) where id = ${id};
+  update relation set label_id = ${id} where label_id = (select min(id) from label where lower(trim(forward)) = '${forward}');
+  update label set id = ${id}, protected = 1 where id = (select min(id) from label where lower(trim(forward)) = '${forward}');
+  insert into label (id, forward, reverse, protected) select ${id}, '${forward}', '${reverse}', 1 where not exists (select 1 from label where id = ${id});`
+
 // The columns a bank Question and a Questionnaire Item share: the wording and how it is answered.
 const QUESTION_COLUMNS = `
     text text not null,
@@ -234,6 +243,15 @@ export const MIGRATIONS: string[] = [
   update relation set label_id = (select max(id) + 1 from label) where label_id = 10;
   update label set id = (select max(id) + 1 from label) where id = 10;
   insert into label (id, forward, reverse, protected) values (10, 'shows', 'shown in', 1);
+  `,
+  // Reports to between People (id 11), and Concepts and Snippets with the labels their slots use:
+  // Builds on (id 12) and About (id 13). A Concept's Diagrams use "shows", as a Process's do.
+  `
+  ${seedLabel(11, 'reports to', 'manages')}
+  ${record('concept', 'summary text, url text,')}
+  ${record('snippet', 'language text not null, code text,')}
+  ${seedLabel(12, 'builds on', 'leads to')}
+  ${seedLabel(13, 'about', 'covered by')}
   `,
 ]
 

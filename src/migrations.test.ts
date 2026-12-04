@@ -6,17 +6,18 @@ import { loadSqlite } from './sqlite'
 
 const emptyDb = async () => new (await loadSqlite()).Database()
 
-test('migrating an empty database creates every table, seeds the 10 labels and sets user_version to the latest', async () => {
+test('migrating an empty database creates every table, seeds the 13 labels and sets user_version to the latest', async () => {
   const db = await emptyDb()
 
   expect(migrate(db)).toBe(true)
 
-  expect(db.exec('pragma user_version')[0].values).toEqual([[5]])
-  expect(schemaVersion(db)).toBe(5)
+  expect(db.exec('pragma user_version')[0].values).toEqual([[6]])
+  expect(schemaVersion(db)).toBe(6)
   const tables = db.exec("select name from sqlite_master where type = 'table' order by name")
   expect(tables[0].values.flat()).toEqual([
     'acronym',
     'bookmark',
+    'concept',
     'diagram',
     'image',
     'journal_entry',
@@ -33,6 +34,7 @@ test('migrating an empty database creates every table, seeds the 10 labels and s
     'record_tag',
     'relation',
     'setting',
+    'snippet',
     'sqlite_sequence',
     'system',
     'tag',
@@ -50,6 +52,9 @@ test('migrating an empty database creates every table, seeds the 10 labels and s
     ['answered by', 'answers', 1],
     ['responds to', 'has respondent', 1],
     ['shows', 'shown in', 1],
+    ['reports to', 'manages', 1],
+    ['builds on', 'leads to', 1],
+    ['about', 'covered by', 1],
   ])
 })
 
@@ -87,7 +92,7 @@ test('migrating an up-to-date database changes nothing', async () => {
   migrate(db)
 
   expect(migrate(db)).toBe(false)
-  expect(db.exec('select count(*) from label')[0].values).toEqual([[10]])
+  expect(db.exec('select count(*) from label')[0].values).toEqual([[13]])
 })
 
 test('a Notebook written by a newer app is refused', async () => {
@@ -113,10 +118,10 @@ test('a version-1 Notebook upgrades to hold Images, with its data intact', async
 
   expect(migrate(db)).toBe(true)
 
-  expect(schemaVersion(db)).toBe(5)
+  expect(schemaVersion(db)).toBe(6)
   expect(db.exec('select title, notes from system')[0].values).toEqual([['Coupa', 'Where POs live']])
   expect(db.exec('select count(*) from record_tag')[0].values).toEqual([[1]])
-  expect(db.exec('select count(*) from label')[0].values).toEqual([[10]])
+  expect(db.exec('select count(*) from label')[0].values).toEqual([[13]])
   expect(db.exec('select count(*) from image')[0].values).toEqual([[0]])
 })
 
@@ -130,7 +135,7 @@ test('opening a version-1 file keeps it as a pre-upgrade Backup before upgrading
   expect(name).toMatch(/pre-upgrade\.sqlite$/)
   expect(bytes).toEqual(old)
   const onDisk = new (await loadSqlite()).Database(folder.file)
-  expect(schemaVersion(onDisk)).toBe(5)
+  expect(schemaVersion(onDisk)).toBe(6)
   expect(onDisk.exec('select title from system')[0].values).toEqual([['Coupa']])
 })
 
@@ -168,14 +173,19 @@ test('a version-2 Notebook upgrades to hold Questionnaires, and its own label th
 
   expect(migrate(db)).toBe(true)
 
-  expect(schemaVersion(db)).toBe(5)
+  expect(schemaVersion(db)).toBe(6)
   expect(db.exec('select forward, reverse, protected from label where id = 9')[0].values).toEqual([
     ['responds to', 'has respondent', 1],
   ])
   expect(
     db.exec('select l.forward from relation r join label l on l.id = r.label_id where r.from_id = 1 and r.to_id = 2')[0].values,
   ).toEqual([['reports to']])
-  expect(db.exec('select count(*) from label')[0].values).toEqual([[11]])
+  expect(db.exec('select count(*) from label')[0].values).toEqual([[13]])
+  // The user's own "reports to" became the protected one the People slot uses, with its Relation.
+  expect(db.exec('select id, forward, reverse, protected from label where forward = \'reports to\'')[0].values).toEqual([
+    [11, 'reports to', 'manages', 1],
+  ])
+  expect(db.exec('select label_id from relation')[0].values).toEqual([[11]])
 })
 
 test("a version-3 Notebook's Items upgrade with their follow-up answer not yet taken", async () => {
@@ -245,7 +255,7 @@ test("a version-4 Notebook gets the Diagram label 'shows', and its own label tha
 
   expect(migrate(db)).toBe(true)
 
-  expect(schemaVersion(db)).toBe(5)
+  expect(schemaVersion(db)).toBe(6)
   expect(db.exec('select forward, reverse, protected from label where id = 10')[0].values).toEqual([['shows', 'shown in', 1]])
   expect(
     db.exec('select l.forward from relation r join label l on l.id = r.label_id where r.from_id = 1 and r.to_id = 2')[0].values,

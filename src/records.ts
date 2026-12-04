@@ -180,8 +180,8 @@ function normalize(type: RecordType, patch: Patch): Record<string, Value> {
       out[name] = raw ? 1 : 0
       continue
     }
-    // Notes keep their whitespace; everything else is trimmed.
-    const value = raw === null ? '' : name === 'notes' ? String(raw) : String(raw).trim()
+    // Markdown (Notes, an Open question's Answer) and code are saved per keystroke and keep their whitespace: trimming would eat the space being typed.
+    const value = raw === null ? '' : field.kind === 'markdown' || field.kind === 'code' ? String(raw) : String(raw).trim()
     if (field.options && !field.options.includes(value))
       throw new Error(`${field.label} must be one of: ${field.options.join(', ')}`)
     if (field.required && name !== 'notes' && !value) throw new Error(`${field.label} is required`)
@@ -328,9 +328,9 @@ export function updateRecord(type: RecordType, id: number, patch: Patch) {
   changed(renamed ? 'any' : Object.keys(patch).every((name) => isText(type, name)) ? 'text' : 'keep-titles')
 }
 
-/** Whether a field holds markdown text: notes, or an Open question's answer. */
+/** Whether a field holds long text: notes, an Open question's answer, code. */
 const isText = (type: RecordType, name: string) =>
-  name === 'notes' || RECORD_FIELDS[type].fields.some((f) => f.name === name && f.kind === 'markdown')
+  name === 'notes' || RECORD_FIELDS[type].fields.some((f) => f.name === name && (f.kind === 'markdown' || f.kind === 'code'))
 
 const DROP_UNUSED_TAGS = 'delete from tag where id not in (select tag_id from record_tag)'
 

@@ -6,7 +6,7 @@ import { openRecord } from './navigation'
 import type { RecordType } from './record-types'
 import { attachedDiagrams } from './relations'
 
-// The Diagrams attached to a Process or Project, each as a picture. A click opens the Diagram to edit it.
+// The Diagrams attached to a Concept, Process or Project, each as a picture. A click opens the Diagram to edit it.
 const props = defineProps<{ type: RecordType; id: number }>()
 const diagrams = computed(() => attachedDiagrams({ type: props.type, id: props.id }))
 </script>
