@@ -58,6 +58,8 @@ test('each type has the fixed fields from the decisions', () => {
     person: ['role', 'email', 'go_to_for'],
     team: [],
     process: [],
+    concept: ['summary', 'url'],
+    snippet: ['language', 'code'],
     project: ['status', 'due', 'summary'],
     questionnaire: ['status'],
     diagram: ['canvas'],
@@ -369,4 +371,13 @@ test('titles stay in sidebar order then by id while Records are created, renamed
   deleteRecord('team', team)
   expect(recordTitles()).toEqual(fresh())
   expect(titled('buying')).toEqual([])
+})
+
+test('a Markdown field keeps the space being typed; a text field is trimmed', () => {
+  const id = createRecord('open_question', 'Who signs off?')
+  updateRecord('open_question', id, { answer: 'The CFO ' })
+  expect(getRecord('open_question', id)!.answer).toBe('The CFO ')
+  const p = createRecord('person', 'Maria Lopez')
+  updateRecord('person', p, { role: ' Buyer ' })
+  expect(getRecord('person', p)!.role).toBe('Buyer')
 })

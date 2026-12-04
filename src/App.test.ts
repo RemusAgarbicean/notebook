@@ -112,7 +112,7 @@ test('the sidebar footer follows the save status', async () => {
   expect(status.text()).toBe('Saved')
 })
 
-test('the sidebar shows search, Home, all 12 Record types with icons and Tags', async () => {
+test('the sidebar shows search, Home, all 14 Record types with icons and Tags', async () => {
   const sidebar = (await openApp()).app.get('[data-testid="sidebar"]')
 
   expect(sidebar.text()).toContain('Notebook')
@@ -127,6 +127,8 @@ test('the sidebar shows search, Home, all 12 Record types with icons and Tags', 
     'People',
     'Teams',
     'Processes',
+    'Concepts',
+    'Snippets',
     'Projects',
     'Questionnaires',
     'Diagrams',

@@ -1,8 +1,15 @@
 import DOMPurify from 'dompurify'
 import { Marked } from 'marked'
+import { highlight } from './highlight'
 
 /** The app's markdown parser. Extend it with `markdown.use(...)` (e.g. the Mention syntax). */
 export const markdown = new Marked({ gfm: true, breaks: true })
+
+markdown.use({
+  renderer: {
+    code: ({ text, lang }) => `<pre><code class="hljs">${highlight(text, lang ?? '')}\n</code></pre>\n`,
+  },
+})
 
 // A link in notes must not navigate away from the app, which lives in this one page.
 DOMPurify.addHook('afterSanitizeAttributes', (node) => {

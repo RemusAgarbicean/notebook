@@ -16,6 +16,7 @@ export const DEFAULT_TEMPLATES: Partial<Record<TemplateKey, string>> = {
   meeting: '## Agenda\n\n## Notes\n\n## Decisions\n\n## Actions\n\n- [ ] ',
   // A Process's steps are a numbered list in its notes.
   process: '1. ',
+  concept: '## In my own words\n\n## Example\n\n## Gotchas\n',
 }
 
 /** Every template, in sidebar order, named for the Templates dialog. */

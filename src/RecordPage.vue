@@ -1,11 +1,13 @@
 <script setup lang="ts">
 import { CircleAlert, ExternalLink, Trash2, X } from 'lucide-vue-next'
 import { computed, onMounted, ref, useTemplateRef } from 'vue'
+import CodeField from './CodeField.vue'
 import ConfirmDialog from './ConfirmDialog.vue'
 import CopyMarkdown from './CopyMarkdown.vue'
 import DiagramCanvas from './diagram/DiagramCanvas.vue'
 import DuplicateButton from './DuplicateButton.vue'
 import { inDiagrams } from './diagram/links'
+import { LANGUAGES } from './highlight'
 import MarkdownField from './MarkdownField.vue'
 import { current } from './navigation'
 import { PAGE_SECTIONS, type PageSection } from './page-sections'
@@ -148,15 +150,15 @@ const input = 'h-8 w-full rounded-md border bg-background px-2 disabled:opacity-
     <!-- Fixed fields as tight label/value rows, then the sections that sit with them. -->
     <div class="flex flex-col gap-1">
       <template v-for="f in fields" :key="f.name">
-        <MarkdownField
-          v-if="f.kind === 'markdown'"
+        <CodeField
+          v-if="f.kind === 'code'"
           :data-testid="`field-${f.name}`"
           :label="f.label"
-          :owner="{ type, id }"
+          :language="String(record.language ?? '')"
           :model-value="String(record[f.name] ?? '')"
           @update:model-value="save(f.name, $event)"
         />
-        <label v-else class="flex min-h-8 items-center gap-2">
+        <label v-else-if="f.kind !== 'markdown'" class="flex min-h-8 items-center gap-2">
           <span class="w-28 shrink-0 text-muted-foreground">{{ f.label }}</span>
           <input
             v-if="f.kind === 'checkbox'"
@@ -178,6 +180,7 @@ const input = 'h-8 w-full rounded-md border bg-background px-2 disabled:opacity-
           <input
             v-else
             :type="f.kind"
+            :list="f.name === 'language' ? 'all-languages' : undefined"
             :data-testid="`field-${f.name}`"
             :value="record[f.name]"
             :required="f.required"
@@ -204,6 +207,10 @@ const input = 'h-8 w-full rounded-md border bg-background px-2 disabled:opacity-
           </a>
         </label>
       </template>
+
+      <datalist id="all-languages">
+        <option v-for="l in LANGUAGES" :key="l" :value="l" />
+      </datalist>
 
       <component
         :is="s.component"
@@ -268,6 +275,18 @@ const input = 'h-8 w-full rounded-md border bg-background px-2 disabled:opacity-
       :model-value="record.notes"
       @update:model-value="save('notes', $event)"
     />
+
+    <!-- After the Notes: an Open question's details come before its Answer. -->
+    <template v-for="f in fields" :key="f.name">
+      <MarkdownField
+        v-if="f.kind === 'markdown'"
+        :data-testid="`field-${f.name}`"
+        :label="f.label"
+        :owner="{ type, id }"
+        :model-value="String(record[f.name] ?? '')"
+        @update:model-value="save(f.name, $event)"
+      />
+    </template>
 
     <component
       :is="s.component"

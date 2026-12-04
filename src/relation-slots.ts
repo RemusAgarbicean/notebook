@@ -13,6 +13,9 @@ export const LABEL = {
   partOf: 6,
   answeredBy: 8,
   respondent: 9,
+  reportsTo: 10,
+  buildsOn: 11,
+  about: 12,
 } as const
 
 export type RelationSlot = {
@@ -33,6 +36,12 @@ export type RelationSlot = {
 export const RELATION_SLOTS: readonly RelationSlot[] = [
   { type: 'system', name: 'Owner', labelId: LABEL.owns, end: 'to', offers: ['person', 'team'], creates: 'team' },
   { type: 'person', name: 'Team', labelId: LABEL.memberOf, end: 'from', offers: ['team'] },
+  { type: 'person', name: 'Reports to', labelId: LABEL.reportsTo, end: 'from', offers: ['person'] },
+  { type: 'concept', name: 'Builds on', labelId: LABEL.buildsOn, end: 'from', offers: ['concept'] },
+  { type: 'concept', name: 'Diagrams', labelId: LABEL.about, end: 'to', offers: ['diagram'] },
+  { type: 'concept', name: 'Snippets', labelId: LABEL.about, end: 'to', offers: ['snippet'] },
+  { type: 'diagram', name: 'Concepts', labelId: LABEL.about, end: 'from', offers: ['concept'] },
+  { type: 'snippet', name: 'Concepts', labelId: LABEL.about, end: 'from', offers: ['concept'] },
   { type: 'open_question', name: 'Ask', labelId: LABEL.askAbout, end: 'to', offers: ['person'] },
   { type: 'journal_entry', name: 'Attendees', labelId: LABEL.attended, end: 'to', offers: ['person'] },
   { type: 'task', name: 'Project', labelId: LABEL.partOf, end: 'from', offers: ['project'] },

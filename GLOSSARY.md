@@ -5,7 +5,7 @@ A personal, single-user information center for onboarding into a procurement ana
 ## Records
 
 **Record**:
-Any typed entry the user keeps: a System, Acronym, Person, Diagram, Bookmark, Open question, Task, Journal entry, Team, Process, Project or Questionnaire.
+Any typed entry the user keeps: a System, Acronym, Person, Diagram, Bookmark, Open question, Task, Journal entry, Team, Process, Concept, Snippet, Project or Questionnaire.
 _Avoid_: entity, object
 
 **System**:
@@ -27,6 +27,14 @@ _Avoid_: Group, department
 **Process**:
 A named business procedure (e.g. Source-to-Pay) involving Systems and People.
 _Avoid_: Workflow, flow
+
+**Concept**:
+An idea to understand (three-way match, spend cube, a SQL window function), in the user's own words.
+_Avoid_: Topic, note
+
+**Snippet**:
+A piece of code in one language (a query, a formula, a script), kept to be found and copied; it is never run.
+_Avoid_: Gist, sample
 
 **Project**:
 A piece of work the user is involved in, with an outcome, that Tasks, People, Teams and other Records can be part of.
@@ -123,6 +131,14 @@ _Avoid_: Reference field, foreign key
 **Diagram**:
 A canvas of Nodes and Edges, used for mind maps and system diagrams.
 _Avoid_: Mind map, chart, canvas
+
+**Attached Diagram**:
+A Diagram in a Concept's Diagrams slot; the Concept page draws it as a picture that opens the Diagram.
+_Avoid_: Embedded diagram, linked diagram
+
+**Attached Snippet**:
+A Snippet in a Concept's Snippets slot; it can be written and edited on the Concept page, and is the same Snippet everywhere.
+_Avoid_: Embedded snippet, example
 
 **Node**:
 A box on a Diagram; free text, or linked to a Record of any type (another Diagram included), in which case it shows that Record's title.

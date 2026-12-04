@@ -4,8 +4,11 @@ export type Field = {
   /** The column name. */
   name: string
   label: string
-  /** `hidden` fields are saved by code and never shown as a form row (a Diagram's canvas). */
-  kind: 'text' | 'url' | 'email' | 'date' | 'checkbox' | 'choice' | 'markdown' | 'hidden'
+  /**
+   * `hidden` fields are saved by code and never shown as a form row (a Diagram's canvas).
+   * `code` fields keep their whitespace and are highlighted in the Record's `language`, when it has one.
+   */
+  kind: 'text' | 'url' | 'email' | 'date' | 'checkbox' | 'choice' | 'markdown' | 'code' | 'hidden'
   required?: true
   /** The allowed values of a `choice`. */
   options?: readonly string[]
@@ -47,6 +50,22 @@ export const RECORD_FIELDS: Record<
   },
   team: { singular: 'Team', fields: [] },
   process: { singular: 'Process', fields: [] },
+  concept: {
+    singular: 'Concept',
+    key: 'summary',
+    fields: [
+      { name: 'summary', label: 'Summary', kind: 'text' },
+      { name: 'url', label: 'URL', kind: 'url' },
+    ],
+  },
+  snippet: {
+    singular: 'Snippet',
+    key: 'language',
+    fields: [
+      { name: 'language', label: 'Language', kind: 'text', required: true },
+      { name: 'code', label: 'Code', kind: 'code' },
+    ],
+  },
   project: {
     singular: 'Project',
     key: 'status',

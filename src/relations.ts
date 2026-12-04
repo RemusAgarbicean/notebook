@@ -216,3 +216,9 @@ export function removeFromSlot(slot: RelationSlot, id: number, other: RecordRef)
   if (slot.end === 'from') removeRelation(own, slot.labelId, other)
   else removeRelation(other, slot.labelId, own)
 }
+
+/** The Records of one type attached to a Record through its slot for that type, by title; none when it has no such slot. */
+export function attached(record: RecordRef, type: RecordType): Titled[] {
+  const slot = slotsOf(record.type).find((s) => s.offers.includes(type))
+  return slot ? slotRecords(slot, record.id) : []
+}

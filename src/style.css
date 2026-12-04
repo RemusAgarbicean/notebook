@@ -216,6 +216,56 @@
   }
 }
 
+/* Code highlighting (highlight.ts): few colours, readable on --muted in every theme. */
+:root {
+  --code-keyword: oklch(0.45 0.18 300);
+  --code-string: oklch(0.42 0.11 150);
+  --code-number: oklch(0.46 0.13 50);
+  --code-title: oklch(0.45 0.15 255);
+  --code-type: oklch(0.44 0.09 205);
+}
+.dark {
+  --code-keyword: oklch(0.79 0.13 305);
+  --code-string: oklch(0.81 0.12 150);
+  --code-number: oklch(0.81 0.11 65);
+  --code-title: oklch(0.79 0.11 255);
+  --code-type: oklch(0.82 0.09 205);
+}
+.hljs-comment,
+.hljs-quote {
+  color: var(--muted-foreground);
+  font-style: italic;
+}
+.hljs-keyword,
+.hljs-literal,
+.hljs-selector-tag {
+  color: var(--code-keyword);
+}
+.hljs-string,
+.hljs-regexp,
+.hljs-addition {
+  color: var(--code-string);
+}
+.hljs-number,
+.hljs-symbol,
+.hljs-meta {
+  color: var(--code-number);
+}
+.hljs-title,
+.hljs-section,
+.hljs-attr {
+  color: var(--code-title);
+}
+.hljs-type,
+.hljs-built_in,
+.hljs-name,
+.hljs-attribute {
+  color: var(--code-type);
+}
+.hljs-deletion {
+  color: var(--destructive);
+}
+
 /*
  * A Questionnaire's print view (Export > Print / Save as PDF): put into the page only while printing,
  * never seen on screen, and on paper it is all there is: the app goes.

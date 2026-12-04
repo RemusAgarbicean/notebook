@@ -178,6 +178,9 @@ test('the Labels screen lists each label with its readings, its use count and wh
     ['related to', 'related to', '0', false],
     ['answered by', 'answers', '0', true],
     ['responds to', 'has respondent', '0', true],
+    ['reports to', 'manages', '0', true],
+    ['builds on', 'leads to', '0', true],
+    ['about', 'covered by', '0', true],
   ])
 })
 
@@ -200,15 +203,15 @@ test('renaming a label on the Labels screen updates the open Record page', async
 test('a label can be added and an unused one deleted from the Labels screen', async () => {
   await get('open-labels').trigger('click')
 
-  await get('new-label-forward').setValue('reports to')
-  await get('new-label-reverse').setValue('manages')
+  await get('new-label-forward').setValue('backs up')
+  await get('new-label-reverse').setValue('backed up by')
   await get('add-label').trigger('submit')
 
-  expect(labelRows().at(-1)).toEqual(['reports to', 'manages', '0', false])
+  expect(labelRows().at(-1)).toEqual(['backs up', 'backed up by', '0', false])
 
   await all('label-row').at(-1)!.get('[data-testid="label-delete"]').trigger('click')
-  expect(listLabels().map((l) => l.forward)).not.toContain('reports to')
-  expect(labelRows()).toHaveLength(9)
+  expect(listLabels().map((l) => l.forward)).not.toContain('backs up')
+  expect(labelRows()).toHaveLength(12)
 
   await get('close-labels').trigger('click')
   expect(app.find('[data-testid="labels-dialog"]').exists()).toBe(false)
@@ -218,20 +221,20 @@ test('the Labels screen refuses a reading another label has, says which, and kee
   await get('open-labels').trigger('click')
   const alert = () => get('labels-dialog').get('[role="alert"]').text()
 
-  await get('new-label-forward').setValue('reports to')
+  await get('new-label-forward').setValue('backs up')
   await get('new-label-reverse').setValue('Owns')
   await get('add-label').trigger('submit')
 
   expect(alert()).toBe('"Owns" is already a reading of the label "owns / owned by"')
-  expect(labelRows()).toHaveLength(9)
-  expect((get('new-label-forward').element as HTMLInputElement).value).toBe('reports to')
+  expect(labelRows()).toHaveLength(12)
+  expect((get('new-label-forward').element as HTMLInputElement).value).toBe('backs up')
 
   await all('label-row')[4].get('[data-testid="label-reverse"]').setValue('has member')
   expect(alert()).toBe('"has member" is already a reading of the label "member of / has member"')
   expect(labelRows()[4].slice(0, 2)).toEqual(['uses', 'used by'])
 
-  await get('new-label-reverse').setValue('manages')
+  await get('new-label-reverse').setValue('backed up by')
   await get('add-label').trigger('submit')
-  expect(labelRows().at(-1)).toEqual(['reports to', 'manages', '0', false])
+  expect(labelRows().at(-1)).toEqual(['backs up', 'backed up by', '0', false])
   expect(get('labels-dialog').find('[role="alert"]').exists()).toBe(false)
 })

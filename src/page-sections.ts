@@ -1,5 +1,7 @@
 import type { Component } from 'vue'
 import AnswerFlow from './AnswerFlow.vue'
+import AttachedDiagrams from './AttachedDiagrams.vue'
+import AttachedSnippets from './AttachedSnippets.vue'
 import { inDiagrams } from './diagram/links'
 import { mentionedIn } from './mentions'
 import ProjectTasks from './ProjectTasks.vue'
@@ -29,9 +31,12 @@ export type PageSection = {
 // Shown in array order within each slot.
 export const PAGE_SECTIONS: PageSection[] = [
   { slot: 'fields', component: RelationSlots, types: [...new Set(RELATION_SLOTS.map((s) => s.type))] },
-  { slot: 'fields', component: AnswerFlow, types: ['open_question'] },
+  { slot: 'main', component: AttachedDiagrams, types: ['concept'] },
+  { slot: 'main', component: AttachedSnippets, types: ['concept'] },
   // Its header holds Save Items as a set (SaveItemsAsSet.vue, from Q3).
   { slot: 'main', component: QuestionnaireItems, types: ['questionnaire'] },
+  // Right under the Answer, which follows the Notes.
+  { slot: 'below', component: AnswerFlow, types: ['open_question'] },
   { slot: 'below', component: ProjectTasks, types: ['project'] },
   {
     slot: 'below',

@@ -7,6 +7,12 @@ import { getRecord, recordTags } from './records'
 import { slotsOf } from './relation-slots'
 import { groupRelations, isProjectTask, recordRelations, slotRecords } from './relations'
 
+/** Code as a fenced block; the fence is longer than any run of backticks inside. */
+function fence(code: string, language: string) {
+  const ticks = '`'.repeat(Math.max(3, ...(code.match(/`+/g) ?? []).map((run) => run.length + 1)))
+  return `${ticks}${language.toLowerCase()}\n${code.replace(/\n$/, '')}\n${ticks}`
+}
+
 const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
 
 /**
@@ -23,7 +29,7 @@ export function recordMarkdown(type: RecordType, id: number): string {
   for (const f of fields) {
     const value = record[f.name]
     if (f.kind === 'checkbox') facts.push([f.label, value ? 'Yes' : 'No'])
-    else if (f.kind !== 'hidden' && f.kind !== 'markdown' && value) facts.push([f.label, String(value)])
+    else if (f.kind !== 'hidden' && f.kind !== 'markdown' && f.kind !== 'code' && value) facts.push([f.label, String(value)])
   }
   const titles = (records: { title: string }[]) => records.map((r) => r.title).join(', ')
   const tags = recordTags(type, id).map((t) => t.name)
@@ -46,8 +52,11 @@ export function recordMarkdown(type: RecordType, id: number): string {
   const items = type === 'questionnaire' ? itemsMarkdown(listItems(id), { answers: true, level: 3 }) : ''
   if (items) parts.push('## Items', items)
   // Notes need a heading of their own only next to another text, e.g. an Open question's answer.
-  const texts = fields.filter((f) => f.kind === 'markdown' && String(record[f.name] ?? '').trim())
-  for (const f of texts) parts.push(`## ${f.label}`, String(record[f.name]).trim())
+  const texts = fields.filter((f) => (f.kind === 'markdown' || f.kind === 'code') && String(record[f.name] ?? '').trim())
+  for (const f of texts) {
+    const text = String(record[f.name])
+    parts.push(`## ${f.label}`, f.kind === 'code' ? fence(text, String(record.language ?? '')) : text.trim())
+  }
   if (record.notes.trim()) parts.push(...(texts.length || tasks.length || items ? ['## Notes'] : []), record.notes.trim())
   return portableImages(parts.join('\n\n')) + '\n'
 }
