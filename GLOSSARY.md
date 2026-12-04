@@ -124,6 +124,10 @@ _Avoid_: Wiki link, backlink
 A picture (PNG, JPEG or WebP) pasted, dropped or picked into a Record's notes, stored inside the Notebook's file and shown where the text refers to it as `![alt](image:<id>)`; it belongs to the Record whose text holds the reference.
 _Avoid_: Attachment, screenshot (as the stored thing), file, picture
 
+**Arrange**:
+Putting the blocks of a Record page (Fields, Notes, an Answer, Relations…) in another order. The order is kept per Record type, in the Notebook.
+_Avoid_: Layout editor, customize
+
 **Relation slot**:
 A named picker on a Record type (e.g. a System's Owner) that adds and removes Relations with a fixed label.
 _Avoid_: Reference field, foreign key
