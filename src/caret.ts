@@ -44,7 +44,7 @@ const COPIED = [
  * can't say, so the text before the caret is laid out in a hidden copy of it
  * and a marker at its end is measured.
  */
-export function caretSpot(area: HTMLTextAreaElement, position: number): Spot {
+export function caretSpot(area: HTMLTextAreaElement | HTMLInputElement, position: number): Spot {
   const style = getComputedStyle(area)
   const mirror = document.createElement('div')
   for (const p of COPIED) mirror.style[p] = style[p]
