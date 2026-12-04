@@ -68,6 +68,10 @@ _Avoid_: Defer, hide, mute
 A dated note, covering both meeting/1:1 notes and the daily learning log.
 _Avoid_: Meeting note, log, diary
 
+**Log line**:
+A timestamped row added to a log Journal entry through the day (`- 14:32 Called Ana`); it is a list item in the entry's Notes.
+_Avoid_: Event, log row, entry
+
 **Tag**:
 A free-text label attachable to any Record.
 _Avoid_: Label, category

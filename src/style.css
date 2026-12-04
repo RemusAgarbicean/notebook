@@ -337,3 +337,13 @@
     max-height: 20rem;
   }
 }
+
+/* A line of a Journal entry's notes that can become a Task or Open question (LinePromoter.vue). */
+.markdown .promotable {
+  border-radius: 0.25rem;
+  outline-offset: 2px;
+}
+.markdown .promotable:hover,
+.markdown .promotable:focus-visible {
+  background: color-mix(in oklch, var(--accent) 60%, transparent);
+}

@@ -343,6 +343,8 @@ const barButton = 'rounded-md p-1 hover:bg-accent hover:text-accent-foreground d
           data-testid="notes"
           label="Notes"
           :owner="{ type, id }"
+          :promote="type === 'journal_entry'"
+          :rendered="type === 'journal_entry' && record.kind === 'log'"
           :model-value="record.notes"
           @update:model-value="save('notes', $event)"
         />

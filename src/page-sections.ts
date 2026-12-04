@@ -2,6 +2,7 @@ import type { Component } from 'vue'
 import AnswerFlow from './AnswerFlow.vue'
 import AttachedDiagrams from './AttachedDiagrams.vue'
 import AttachedSnippets from './AttachedSnippets.vue'
+import LogLines from './LogLines.vue'
 import { inDiagrams } from './diagram/links'
 import { mentionedIn } from './mentions'
 import ProjectTasks from './ProjectTasks.vue'
@@ -33,6 +34,8 @@ export type PageSection = {
 // Shown in array order within each slot.
 export const PAGE_SECTIONS: PageSection[] = [
   { slot: 'fields', name: 'Relation slots', component: RelationSlots, types: [...new Set(RELATION_SLOTS.map((s) => s.type))] },
+  // Above the Notes it adds to; only a log entry shows it.
+  { slot: 'main', name: 'Log lines', component: LogLines, types: ['journal_entry'] },
   // Pictures of the Diagrams in the Diagrams slot.
   { slot: 'main', name: 'Diagrams', component: AttachedDiagrams, types: ['concept', 'process', 'project'] },
   { slot: 'main', name: 'Snippets', component: AttachedSnippets, types: ['concept'] },
