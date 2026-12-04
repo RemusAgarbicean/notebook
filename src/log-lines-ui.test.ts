@@ -44,6 +44,33 @@ test('Log lines are added to the log through the day, each with its time, and sh
   expect(app.find('[data-testid="notes"] [data-testid="markdown-view"]').exists()).toBe(true)
 })
 
+test('typing [[ in the Log line box suggests Records; Enter picks one, and the next Enter adds the line with its Mention', async () => {
+  createRecord('open_question', 'What is the PO tolerance?')
+  createRecord('person', 'Ana')
+  const id = todaysLog()
+  openRecord('journal_entry', id)
+  await flushPromises()
+  const options = () => app.findAll('[data-testid="mention-option"]').map((o) => o.text())
+
+  await get('log-line').setValue('Asked about [[po tol')
+  expect(options()).toEqual(['What is the PO tolerance?Open question'])
+
+  await get('log-line').trigger('keydown', { key: 'Enter' })
+  expect((get('log-line').element as HTMLInputElement).value).toBe('Asked about [[What is the PO tolerance?]]')
+  expect(options()).toEqual([])
+  // Picking added nothing to the log yet.
+  expect(getRecord('journal_entry', id)!.notes).toBe('')
+
+  await get('log-line').setValue('Asked about [[What is the PO tolerance?]] [[ana')
+  expect(options()).toEqual(['AnaPerson'])
+  await get('log-line').trigger('keydown', { key: 'Escape' })
+  expect(options()).toEqual([])
+
+  await get('log-line').setValue('Asked about [[What is the PO tolerance?]]')
+  await get('log-line-form').trigger('submit')
+  expect(String(getRecord('journal_entry', id)!.notes)).toMatch(/^- \d\d:\d\d Asked about \[\[What is the PO tolerance\?\]\]\n$/)
+})
+
 test('a meeting entry has no Log line box', async () => {
   openRecord('journal_entry', createRecord('journal_entry', '', { kind: 'meeting' }))
   await flushPromises()

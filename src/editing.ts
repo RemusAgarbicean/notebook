@@ -230,7 +230,7 @@ export function startMention({ text, start, end }: Edit): Edit {
  * Puts an edit in a textarea the way typing would, so the browser's own undo
  * takes it back: only the part that differs is replaced, through `insertText`.
  */
-export function applyEdit(el: HTMLTextAreaElement, next: Edit) {
+export function applyEdit(el: HTMLTextAreaElement | HTMLInputElement, next: Edit) {
   const old = el.value
   if (next.text !== old) {
     let a = 0

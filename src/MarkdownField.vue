@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { nextTick, ref, useTemplateRef, watch } from 'vue'
 import { formatSize } from './backups'
-import { caretSpot, placePopup } from './caret'
 import { copyText } from './clipboard'
 import {
   applyEdit,
@@ -23,11 +22,11 @@ import LinePromoter from './LinePromoter.vue'
 import ImageViewer from './ImageViewer.vue'
 import { addImage, altFor, imageMarkdown, pastedImages } from './images'
 import { renderMarkdown, toggleTask } from './markdown'
-import { mentionFor, openMention, suggestMentions } from './mentions'
+import MentionList from './MentionList.vue'
+import { openMention } from './mentions'
 import { isMac, shortcut } from './platform'
 import { untouched } from './templates'
-import type { RecordRef, Titled } from './records'
-import { RECORD_FIELDS } from './record-fields'
+import type { RecordRef } from './records'
 
 // A markdown textarea with a rendered view, used for notes and an Open question's answer.
 // `owner` is the Record the text belongs to: the Images added here are its Images.
@@ -47,23 +46,9 @@ watch(
   },
 )
 
-// Mention autocomplete: open while the caret sits in an unclosed `[[`.
+// Mention autocomplete (MentionList), on the textarea.
 const area = useTemplateRef('area')
-const options = ref<Titled[]>([])
-const active = ref(0)
-let from = 0 // where the `[[` being completed starts
-// The list opens at the caret. Its size is known without measuring: w-72, and h-8 rows inside p-1 and a border.
-const WIDTH = 288
-const spot = ref({ left: '0px', top: '0px' })
-function place(el: HTMLTextAreaElement) {
-  const size = { width: WIDTH, height: options.value.length * 32 + 10 }
-  const box = el.getBoundingClientRect()
-  // Not past the textarea's right side either: there the page column would grow a scrollbar.
-  const room = { width: Math.min(innerWidth, box.right), height: innerHeight }
-  const at = placePopup(caretSpot(el, el.selectionStart), size, room)
-  // The list is positioned in the textarea's wrapper, which starts where the textarea does.
-  spot.value = { left: `${at.left - box.left}px`, top: `${at.top - box.top}px` }
-}
+const mentions = useTemplateRef('mentions')
 
 // Edit puts the caret in the text; Done leaves the focus on the button, so the keyboard can go on from there.
 const toggler = useTemplateRef('toggler')
@@ -199,36 +184,13 @@ function onPaste(e: ClipboardEvent) {
 }
 
 function onInput() {
-  const el = area.value!
-  emit('update:modelValue', el.value)
-  const open = /\[\[([^[\]\n]*)$/.exec(el.value.slice(0, el.selectionStart))
-  from = open?.index ?? 0
-  options.value = open ? suggestMentions(open[1]) : []
-  active.value = 0
-  if (options.value.length) place(el)
+  emit('update:modelValue', area.value!.value)
+  mentions.value?.update()
 }
 
-function pick(record: Titled) {
-  const el = area.value!
-  const before = el.value.slice(0, from) + mentionFor(record)
-  // The caret goes behind the Mention.
-  applyEdit(el, { text: before + el.value.slice(el.selectionStart), start: before.length, end: before.length })
-  options.value = []
-}
-
+// While the Mention list is open its keys come first.
 function onKeydown(e: KeyboardEvent) {
-  const n = options.value.length
-  // While the Mention list is open its keys come first.
-  if (!n) {
-    if (editorKey(e)) e.preventDefault()
-    return
-  }
-  if (e.key === 'ArrowDown') active.value = (active.value + 1) % n
-  else if (e.key === 'ArrowUp') active.value = (active.value + n - 1) % n
-  else if (e.key === 'Enter' || e.key === 'Tab') pick(options.value[active.value])
-  else if (e.key === 'Escape') options.value = []
-  else return
-  e.preventDefault()
+  if (mentions.value?.key(e) || editorKey(e)) e.preventDefault()
 }
 </script>
 
@@ -271,31 +233,9 @@ function onKeydown(e: KeyboardEvent) {
         @paste="onPaste"
         @dragover="onDragOver"
         @drop="onDrop"
-        @blur="options = []"
+        @blur="mentions?.close()"
       />
-      <ul
-        v-if="options.length"
-        role="listbox"
-        aria-label="Mention a Record"
-        data-testid="mention-list"
-        :style="spot"
-        class="absolute z-10 w-72 rounded-md border bg-popover p-1 text-popover-foreground shadow-md"
-      >
-        <!-- mousedown, not click: a click would blur the textarea and close the list first. -->
-        <li
-          v-for="(o, i) in options"
-          :key="`${o.type}:${o.id}`"
-          role="option"
-          data-testid="mention-option"
-          :aria-selected="i === active"
-          class="flex h-8 cursor-default items-center gap-2 rounded px-2"
-          :class="i === active && 'bg-accent text-accent-foreground'"
-          @mousedown.prevent="pick(o)"
-        >
-          <span class="truncate">{{ o.title }}</span>
-          <span class="ml-auto shrink-0 text-xs text-muted-foreground">{{ RECORD_FIELDS[o.type].singular }}</span>
-        </li>
-      </ul>
+      <MentionList ref="mentions" :field="area" />
       <p
         v-if="notice"
         data-testid="image-notice"
