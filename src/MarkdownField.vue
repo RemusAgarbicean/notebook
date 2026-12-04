@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { nextTick, ref, useTemplateRef } from 'vue'
+import { nextTick, ref, useTemplateRef, watch } from 'vue'
 import { formatSize } from './backups'
 import { caretSpot, placePopup } from './caret'
 import { copyText } from './clipboard'
@@ -19,6 +19,7 @@ import {
 import FormatBar, { type FormatAction } from './FormatBar.vue'
 import { prepareImage } from './image-file'
 import { vImages } from './image-view'
+import LinePromoter from './LinePromoter.vue'
 import ImageViewer from './ImageViewer.vue'
 import { addImage, altFor, imageMarkdown, pastedImages } from './images'
 import { renderMarkdown, toggleTask } from './markdown'
@@ -31,11 +32,20 @@ import { RECORD_FIELDS } from './record-fields'
 // A markdown textarea with a rendered view, used for notes and an Open question's answer.
 // `owner` is the Record the text belongs to: the Images added here are its Images.
 // `compact` (an answer on a Questionnaire): the label is only for screen readers, and the textarea starts small.
-const props = defineProps<{ modelValue: string; label: string; owner: RecordRef; compact?: boolean }>()
+// `promote` (a Journal entry's notes): a line of the rendered view can become a Task or Open question (LinePromoter).
+// `rendered` (a log entry's notes, which its Log line box fills): opens rendered even when empty.
+const props = defineProps<{ modelValue: string; label: string; owner: RecordRef; compact?: boolean; promote?: boolean; rendered?: boolean }>()
 const emit = defineEmits<{ 'update:modelValue': [value: string] }>()
 
 // Empty text, or a template nobody filled in yet, opens ready to type; existing text opens rendered.
-const editing = ref(untouched(props.modelValue))
+const editing = ref(!props.rendered && untouched(props.modelValue))
+// A log entry turned into a meeting takes the meeting template: that opens ready to type, as a new meeting's notes do.
+watch(
+  () => props.rendered,
+  (rendered) => {
+    if (!rendered && untouched(props.modelValue)) editing.value = true
+  },
+)
 
 // Mention autocomplete: open while the caret sits in an unclosed `[[`.
 const area = useTemplateRef('area')
@@ -102,6 +112,7 @@ function editorKey(e: KeyboardEvent): boolean {
 
 // Ticking a task item in the rendered view rewrites its line and saves, without entering edit mode.
 const view = useTemplateRef('view')
+const promoter = useTemplateRef('promoter')
 function onTick(e: Event) {
   const n = (e.target as HTMLElement).dataset.task
   if (n === undefined) return
@@ -295,18 +306,34 @@ function onKeydown(e: KeyboardEvent) {
         {{ notice.text }}
       </p>
     </div>
-    <!-- renderMarkdown sanitizes its output. -->
     <div
       v-else
-      ref="view"
-      v-images
-      data-testid="markdown-view"
-      class="markdown min-w-0"
-      @click="onViewClick"
-      @keydown.enter="onViewClick"
-      @change="onTick"
-      v-html="renderMarkdown(modelValue)"
-    />
+      class="relative"
+      @mouseover="promoter?.show($event)"
+      @focusin="promoter?.show($event)"
+      @mouseleave="promoter?.clear()"
+    >
+      <!-- renderMarkdown sanitizes its output. -->
+      <div
+        ref="view"
+        v-images
+        data-testid="markdown-view"
+        class="markdown min-w-0"
+        @click="onViewClick"
+        @keydown.enter="onViewClick"
+        @keydown="promoter?.onKeydown($event)"
+        @change="onTick"
+        v-html="renderMarkdown(modelValue)"
+      />
+      <LinePromoter
+        v-if="promote"
+        ref="promoter"
+        :view="view"
+        :source="modelValue"
+        :owner="owner"
+        @update="emit('update:modelValue', $event)"
+      />
+    </div>
     <ImageViewer v-if="viewing" v-bind="viewing" @close="viewing = null" />
   </section>
 </template>

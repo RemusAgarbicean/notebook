@@ -67,6 +67,8 @@ test('a new Journal entry takes the meeting template once its kind becomes meeti
 
 test('notes the user wrote are never replaced by a template', async () => {
   await addNew('Journal')
+  // A log's Notes open rendered (its Log line box is where the day is typed): Edit opens them.
+  await get('notes').get('button[aria-label="Edit Notes"]').trigger('click')
   await area().setValue('Got sandbox access.')
 
   await get('field-kind').setValue('meeting')

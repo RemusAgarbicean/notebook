@@ -341,9 +341,9 @@ let retired: { db: unknown; top: Partial<Record<RecordType, number>> } | undefin
 /**
  * Deletes a Record with its Relations, Tag links, Images and its children in `record-children` (a Questionnaire's Items),
  * which SQLite can't cascade (ADR 0001), and unlinks its Nodes.
- * `undoDelete` can take the last few deletes back.
+ * `undoDelete` can take the last few deletes back, unless `undoable` is false (taking back a Record just made).
  */
-export function deleteRecord(type: RecordType, id: number) {
+export function deleteRecord(type: RecordType, id: number, { undoable = true } = {}) {
   const d = db.value!
   if (retired?.db !== d) retired = { db: d, top: {} }
   retired.top[type] = Math.max(retired.top[type] ?? 0, id)
@@ -362,7 +362,7 @@ export function deleteRecord(type: RecordType, id: number) {
     d.run(`delete from ${table(type)} where id = ?`, [id])
     return deleted
   })
-  rememberDeleted(deleted)
+  if (undoable) rememberDeleted(deleted)
   changed()
 }
 
