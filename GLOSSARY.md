@@ -133,7 +133,7 @@ A canvas of Nodes and Edges, used for mind maps and system diagrams.
 _Avoid_: Mind map, chart, canvas
 
 **Attached Diagram**:
-A Diagram in a Concept's Diagrams slot; the Concept page draws it as a picture that opens the Diagram.
+A Diagram in a Concept's, Process's or Project's Diagrams slot (a "shows" Relation); that page draws it as a picture that opens the Diagram.
 _Avoid_: Embedded diagram, linked diagram
 
 **Attached Snippet**:
@@ -141,7 +141,7 @@ A Snippet in a Concept's Snippets slot; it can be written and edited on the Conc
 _Avoid_: Embedded snippet, example
 
 **Node**:
-A box on a Diagram; free text, or linked to a Record of any type (another Diagram included), in which case it shows that Record's title.
+A box on a Diagram; free text, or linked to a Record of any type (another Diagram included), in which case it shows that Record's title. It has a fill, a shape and a border style (solid, dashed, dotted or none).
 _Avoid_: Shape, box
 
 **Edge**:

@@ -19,16 +19,11 @@ const nodeTypes = {
 }
 const edgeTypes = { default: markRaw(DiagramEdge) as unknown as EdgeComponent }
 
-const canvas = computed(() => {
-  const { nodes, edges } = parseCanvas(getRecord('diagram', props.id)?.canvas as string | null)
-  // Saved while selected, a Node would show its resize handles.
-  return { nodes: nodes.map((n) => ({ ...n, selected: false })), edges: edges.map((e) => ({ ...e, selected: false })) }
-})
+const canvas = computed(() => parseCanvas(getRecord('diagram', props.id)?.canvas as string | null))
 </script>
 
 <template>
-  <!-- inert: a picture, with nothing in it to reach with Tab. -->
-  <div class="diagram-canvas h-full" inert>
+  <div class="diagram-canvas h-full">
     <VueFlow
       :id="flowId"
       :nodes="canvas.nodes"

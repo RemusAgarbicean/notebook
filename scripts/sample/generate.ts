@@ -301,11 +301,11 @@ test('builds the sample Notebook', async () => {
       notes: meeting('- What blocks an invoice', `Most exceptions are price mismatches and a missing GR.\n\n${imageMarkdown(exceptions, 'Invoice exceptions by reason')}`, '- None', '- [x] Ask what GR/IR means\n- [ ] Find out what [[BPO]] stands for'),
     })
 
-    // Free Relations: seeded labels and two of my own
+    // Free Relations: seeded labels and one of my own
     const uses = listLabels().find((l) => l.forward === 'uses')!.id
     const related = listLabels().find((l) => l.forward === 'related to')!.id
     const feeds = addLabel('feeds', 'fed by')
-    const reportsTo = addLabel('reports to', 'manages')
+    const reportsTo = LABEL.reportsTo
     const relations: [string, number, string][] = [
       ['p2p', uses, 'coupa'], ['p2p', uses, 's4'], ['onboarding', uses, 'mdg'], ['sourcingEvent', uses, 'ariba'],
       ['analytics', uses, 'powerbi'], ['analytics', uses, 'snowflake'], ['cube', uses, 'snowflake'],

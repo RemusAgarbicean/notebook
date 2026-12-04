@@ -136,20 +136,21 @@ test('a slot label between types the slot does not offer shows in the Relations 
   expect(shown(coupa)).toEqual([['owned by', ['Source-to-Pay']]])
 })
 
-test('the slots are the fourteen from the decisions', () => {
+test('the slots are the fifteen from the decisions', () => {
   expect(RELATION_SLOTS.map((s) => [s.type, s.name, s.labelId, s.end, s.offers])).toEqual([
     ['system', 'Owner', LABEL.owns, 'to', ['person', 'team']],
     ['person', 'Team', LABEL.memberOf, 'from', ['team']],
     ['person', 'Reports to', LABEL.reportsTo, 'from', ['person']],
     ['concept', 'Builds on', LABEL.buildsOn, 'from', ['concept']],
-    ['concept', 'Diagrams', LABEL.about, 'to', ['diagram']],
+    ['concept', 'Diagrams', LABEL.shows, 'to', ['diagram']],
     ['concept', 'Snippets', LABEL.about, 'to', ['snippet']],
-    ['diagram', 'Concepts', LABEL.about, 'from', ['concept']],
     ['snippet', 'Concepts', LABEL.about, 'from', ['concept']],
     ['open_question', 'Ask', LABEL.askAbout, 'to', ['person']],
     ['journal_entry', 'Attendees', LABEL.attended, 'to', ['person']],
     ['task', 'Project', LABEL.partOf, 'from', ['project']],
     ['project', 'Owner', LABEL.owns, 'to', ['person', 'team']],
+    ['process', 'Diagrams', LABEL.shows, 'to', ['diagram']],
+    ['project', 'Diagrams', LABEL.shows, 'to', ['diagram']],
     ['questionnaire', 'Project', LABEL.partOf, 'from', ['project']],
     ['questionnaire', 'Respondents', LABEL.respondent, 'to', ['person']],
   ])
@@ -162,6 +163,7 @@ test('the slots are the fourteen from the decisions', () => {
     ['part of', 1],
     ['answered by', 1],
     ['responds to', 1],
+    ['shows', 1],
     ['reports to', 1],
     ['builds on', 1],
     ['about', 1],
@@ -173,7 +175,7 @@ test('labels list their readings and how many Relations use them', () => {
 
   expect(label(USES)).toMatchObject({ forward: 'uses', reverse: 'used by', uses: 1 })
   expect(label(7)).toMatchObject({ forward: 'related to', reverse: 'related to', uses: 0 })
-  expect(listLabels()).toHaveLength(12)
+  expect(listLabels()).toHaveLength(13)
 })
 
 test('a label can be added and renamed, and the rename shows on every Record', () => {
@@ -204,7 +206,7 @@ test('a label can be deleted only when it is unused and not protected', () => {
   removeRelation(maria, USES, coupa)
   deleteLabel(USES)
   expect(listLabels().map((l) => l.forward)).not.toContain('uses')
-  expect(listLabels()).toHaveLength(11)
+  expect(listLabels()).toHaveLength(12)
 })
 
 test('searching Records matches titles ignoring case, within the offered types', () => {
@@ -225,7 +227,7 @@ test('a reading that another label already has is refused, whichever side and wh
   expect(() => addLabel('Owned by', 'possesses')).toThrow('"Owned by" is already a reading of the label "owns / owned by"')
   expect(() => addLabel('backs up', ' USES ')).toThrow('"USES" is already a reading of the label "uses / used by"')
   expect(() => addLabel('near', 'related to')).toThrow('"related to" is already a reading of the label "related to"')
-  expect(listLabels()).toHaveLength(12)
+  expect(listLabels()).toHaveLength(13)
 
   expect(() => renameLabel(USES, 'uses', 'contains')).toThrow('"contains" is already a reading of the label "part of / contains"')
   expect(label(USES)).toMatchObject({ forward: 'uses', reverse: 'used by' })

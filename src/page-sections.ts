@@ -31,7 +31,8 @@ export type PageSection = {
 // Shown in array order within each slot.
 export const PAGE_SECTIONS: PageSection[] = [
   { slot: 'fields', component: RelationSlots, types: [...new Set(RELATION_SLOTS.map((s) => s.type))] },
-  { slot: 'main', component: AttachedDiagrams, types: ['concept'] },
+  // Pictures of the Diagrams in the Diagrams slot.
+  { slot: 'main', component: AttachedDiagrams, types: ['concept', 'process', 'project'] },
   { slot: 'main', component: AttachedSnippets, types: ['concept'] },
   // Its header holds Save Items as a set (SaveItemsAsSet.vue, from Q3).
   { slot: 'main', component: QuestionnaireItems, types: ['questionnaire'] },

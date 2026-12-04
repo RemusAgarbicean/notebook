@@ -238,14 +238,20 @@ export const MIGRATIONS: string[] = [
   `
   alter table questionnaire_item add column follow_up_taken integer not null default 0;
   `,
-  // The Reports to label, for the slot between People.
-  `${seedLabel(10, 'reports to', 'manages')}`,
-  // Concepts and Snippets, and the labels their slots use: Builds on (id 11) and About (id 12).
+  // Diagrams attached to a Process or Project: "Diagram shows Process" takes id 10. A label the user added there moves to a free id, with its Relations.
   `
+  update relation set label_id = (select max(id) + 1 from label) where label_id = 10;
+  update label set id = (select max(id) + 1 from label) where id = 10;
+  insert into label (id, forward, reverse, protected) values (10, 'shows', 'shown in', 1);
+  `,
+  // Reports to between People (id 11), and Concepts and Snippets with the labels their slots use:
+  // Builds on (id 12) and About (id 13). A Concept's Diagrams use "shows", as a Process's do.
+  `
+  ${seedLabel(11, 'reports to', 'manages')}
   ${record('concept', 'summary text, url text,')}
   ${record('snippet', 'language text not null, code text,')}
-  ${seedLabel(11, 'builds on', 'leads to')}
-  ${seedLabel(12, 'about', 'covered by')}
+  ${seedLabel(12, 'builds on', 'leads to')}
+  ${seedLabel(13, 'about', 'covered by')}
   `,
 ]
 
