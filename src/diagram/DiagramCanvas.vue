@@ -8,7 +8,7 @@ import { Controls } from '@vue-flow/controls'
 import { Position, useVueFlow, VueFlow, type Edge, type EdgeComponent, type GraphNode, type Node, type NodeComponent } from '@vue-flow/core'
 import { MiniMap } from '@vue-flow/minimap'
 import { useDebounceFn, useEventListener } from '@vueuse/core'
-import { toBlob } from 'html-to-image'
+import { toBlob, toSvg } from 'html-to-image'
 import {
   AlignCenterHorizontal,
   AlignCenterVertical,
@@ -20,7 +20,7 @@ import {
   AlignVerticalDistributeCenter,
   Grid3x3,
 } from 'lucide-vue-next'
-import { ArrowDown, ArrowRight, ClipboardCopy, Frame, ImageDown, Maximize2, Minimize2, Redo2, SquareMenu, SquarePlus, Undo2, Unlink } from 'lucide-vue-next'
+import { ArrowDown, ArrowRight, ClipboardCopy, CodeXml, Frame, ImageDown, Maximize2, Minimize2, Redo2, SquareMenu, SquarePlus, Undo2, Unlink } from 'lucide-vue-next'
 import { computed, effect, markRaw, nextTick, onBeforeUnmount, ref, shallowRef, useTemplateRef, watch } from 'vue'
 import ConfirmDialog from '../ConfirmDialog.vue'
 import { focusable, vDialog } from '../dialog'
@@ -50,6 +50,7 @@ import {
   type NodeData,
 } from './canvas'
 import DiagramEdge from './DiagramEdge.vue'
+import { embedHtml } from './embed'
 import DiagramFrame, { FRAME_SIZE } from './DiagramFrame.vue'
 import DiagramNode from './DiagramNode.vue'
 import BorderPicker from './BorderPicker.vue'
@@ -638,8 +639,18 @@ const labelParts = () => root.value!.querySelectorAll<SVGElement>('.vue-flow__ed
 // The outlines of the Nodes' shapes take their colors from CSS variables, which html-to-image loses as well.
 const shapeParts = () => root.value!.querySelectorAll<SVGElement>('.shape-outline path')
 
-/** The whole Diagram as a PNG, in the light shades. */
-async function renderPng(): Promise<Blob> {
+// What a linked Node stands for, as its tooltip in an exported HTML file, where the link can't be followed.
+function hoverText(data: NodeData) {
+  const link = linkOf(data)
+  const rec = link && getRecord(link.type, link.id)
+  if (!link || !rec) return ''
+  const { singular, key } = RECORD_FIELDS[link.type]
+  return [`${singular}: ${rec.title}`, key && rec[key]].filter(Boolean).join('\n')
+}
+const nodeParts = () => root.value!.querySelectorAll<HTMLElement>('.vue-flow__node')
+
+/** The whole Diagram, in the light shades, drawn by html-to-image's `render`. */
+async function capture(render: typeof toBlob | typeof toSvg): Promise<Blob | string> {
   const before = { ...viewport.value }
   exporting.value = true // switches the canvas to its light colors, see the styles below
   // html-to-image fetches the images and fonts it comes across. A Diagram has none, and the app never goes online.
@@ -671,16 +682,21 @@ async function renderPng(): Promise<Blob> {
       const { fill, stroke, strokeWidth, strokeDasharray } = getComputedStyle(el)
       Object.assign(el.style, { fill, stroke, strokeWidth, strokeDasharray })
     }
-    const png = await toBlob(flow, {
+    for (const el of nodeParts()) {
+      const text = hoverText(findNode(el.dataset.id ?? '')?.data)
+      if (text) el.title = text
+    }
+    const picture = await render(flow, {
       backgroundColor: '#ffffff',
       pixelRatio: 2,
       skipFonts: true,
       // Controls and minimap are panels.
       filter: (el) => !el.classList?.contains('vue-flow__panel'),
     })
-    if (!png) throw new Error('The Diagram could not be drawn as a PNG.')
-    return png
+    if (!picture) throw new Error('The Diagram could not be drawn.')
+    return picture
   } finally {
+    for (const el of nodeParts()) el.removeAttribute('title')
     window.fetch = realFetch
     for (const el of labelParts()) Object.assign(el.style, { fill: '', fontSize: '' })
     for (const el of shapeParts()) Object.assign(el.style, { fill: '', stroke: '', strokeWidth: '', strokeDasharray: '' })
@@ -689,12 +705,16 @@ async function renderPng(): Promise<Blob> {
   }
 }
 
-function download(png: Blob) {
-  const url = URL.createObjectURL(png)
-  Object.assign(document.createElement('a'), { href: url, download: `${props.record.title}.png` }).click()
+const renderPng = () => capture(toBlob) as Promise<Blob>
+
+function download(file: Blob, extension = 'png') {
+  const url = URL.createObjectURL(file)
+  Object.assign(document.createElement('a'), { href: url, download: `${props.record.title}.${extension}` }).click()
   setTimeout(() => URL.revokeObjectURL(url), 10_000)
 }
 const exportPng = async () => download(await renderPng())
+const exportHtml = async () =>
+  download(new Blob([embedHtml(props.record.title, (await capture(toSvg)) as string)], { type: 'text/html' }), 'html')
 
 // What the last copy came to; shown in the toolbar for a few seconds.
 const notice = ref('')
@@ -821,6 +841,16 @@ const tool =
         </button>
         <button type="button" :class="tool" aria-label="Export PNG" title="Export PNG: download the Diagram as a picture" :disabled="exporting" @click="exportPng">
           <ImageDown />
+        </button>
+        <button
+          type="button"
+          :class="tool"
+          aria-label="Export HTML"
+          title="Export HTML: download the Diagram as a page to embed read-only, with pan, zoom and tooltips"
+          :disabled="exporting"
+          @click="exportHtml"
+        >
+          <CodeXml />
         </button>
         <button type="button" :class="tool" aria-label="Full screen" :title="fullScreen ? 'Leave full screen (Esc)' : 'Full screen'" :aria-pressed="fullScreen" @click="fullScreen = !fullScreen">
           <component :is="fullScreen ? Minimize2 : Maximize2" />

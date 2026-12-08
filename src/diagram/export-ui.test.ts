@@ -8,7 +8,10 @@ import { memoryFolder, memoryStorage } from '../storage-memory'
 
 // Drawing the PNG needs a real browser; here it is a stand-in, and the tests are about where the PNG goes.
 const png = new Blob(['png'], { type: 'image/png' })
-vi.mock('html-to-image', () => ({ toBlob: async () => png }))
+vi.mock('html-to-image', () => ({
+  toBlob: async () => png,
+  toSvg: async () => 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent('<svg width="10" height="10"></svg>'),
+}))
 
 let app: VueWrapper
 const downloads: string[] = []
@@ -74,4 +77,9 @@ test('Export PNG downloads the picture under the Diagram\'s title', async () => 
   await app.get('button[aria-label="Export PNG"]').trigger('click')
   await expect.poll(() => downloads).toEqual(['S2P overview.png'])
   expect(notice().exists()).toBe(false)
+})
+
+test('Export HTML downloads a page to embed, under the Diagram\'s title', async () => {
+  await app.get('button[aria-label="Export HTML"]').trigger('click')
+  await expect.poll(() => downloads).toEqual(['S2P overview.html'])
 })
