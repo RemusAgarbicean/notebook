@@ -20,7 +20,7 @@ import {
   AlignVerticalDistributeCenter,
   Grid3x3,
 } from 'lucide-vue-next'
-import { ArrowDown, ArrowRight, ClipboardCopy, CodeXml, Frame, ImageDown, Maximize2, Minimize2, Redo2, SeparatorHorizontal, SquareDashedMousePointer, SquareMenu, SquarePlus, Trash2, Type, Undo2, Unlink } from 'lucide-vue-next'
+import { ArrowDown, ArrowRight, ClipboardCopy, CodeXml, Frame, ImageDown, Maximize2, Minimize2, Moon, Redo2, SeparatorHorizontal, SquareDashedMousePointer, SquareMenu, SquarePlus, Sun, Trash2, Type, Undo2, Unlink } from 'lucide-vue-next'
 import { effect, markRaw, nextTick, onBeforeUnmount, ref, shallowRef, useTemplateRef } from 'vue'
 import { focusable, vDialog } from '@/components/ui/dialog'
 import { vTooltips } from '@/components/ui/tooltip'
@@ -687,10 +687,13 @@ function runTidy(direction: Direction) {
 const root = useTemplateRef('root')
 const { notice, say } = useNotice()
 const { exporting, exportTheme, exportPng, copyPng, renderSvg } = useDiagramExport(root, { viewport, setViewport, findNode }, () => props.record.title, say)
+const appTheme = (): ExportTheme => (document.documentElement.classList.contains('dark') ? 'dark' : 'light')
+// The colors Copy PNG and Export PNG draw in: the app's when the Diagram opens, switched with the button beside them.
+const pngTheme = ref<ExportTheme>(appTheme())
 
 // The page the Embed dialog's iframe carries, and its theme, while the dialog is open. It opens in the app's theme.
 const embed = shallowRef<{ page: string; theme: ExportTheme } | null>(null)
-async function openEmbed(theme: ExportTheme = document.documentElement.classList.contains('dark') ? 'dark' : 'light') {
+async function openEmbed(theme: ExportTheme = appTheme()) {
   embed.value = { page: embedHtml(props.record.title, await renderSvg(theme), theme), theme }
 }
 // A refused clipboard leaves the dialog open, so the code can still be selected and copied by hand.
@@ -816,10 +819,21 @@ const tool =
         >
           <SquareDashedMousePointer />
         </button>
-        <button type="button" :class="tool" aria-label="Copy PNG" title="Copy the Diagram as a PNG to the clipboard" :disabled="exporting" @click="copyPng">
+        <button
+          type="button"
+          :class="tool"
+          :aria-label="`PNG theme: ${pngTheme}`"
+          :title="`PNGs are drawn in ${pngTheme} colors; click for ${pngTheme === 'dark' ? 'light' : 'dark'}`"
+          :disabled="exporting"
+          @click="pngTheme = pngTheme === 'dark' ? 'light' : 'dark'"
+        >
+          <Moon v-if="pngTheme === 'dark'" />
+          <Sun v-else />
+        </button>
+        <button type="button" :class="tool" aria-label="Copy PNG" title="Copy the Diagram as a PNG to the clipboard" :disabled="exporting" @click="copyPng(pngTheme)">
           <ClipboardCopy />
         </button>
-        <button type="button" :class="tool" aria-label="Export PNG" title="Export PNG: download the Diagram as a picture" :disabled="exporting" @click="exportPng">
+        <button type="button" :class="tool" aria-label="Export PNG" title="Export PNG: download the Diagram as a picture" :disabled="exporting" @click="exportPng(pngTheme)">
           <ImageDown />
         </button>
         <button
