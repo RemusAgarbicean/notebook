@@ -27,8 +27,8 @@ type Flow = {
 export type ExportTheme = 'light' | 'dark'
 
 /**
- * Pictures of the whole Diagram: a PNG to download or copy, in the light shades, and the SVG an embed carries, in
- * either. `root` holds the canvas; `exporting` is true while a picture is taken, and `exportTheme` says in which colors.
+ * Pictures of the whole Diagram, in light or dark colors: a PNG to download or copy, and the SVG an embed carries.
+ * `root` holds the canvas; `exporting` is true while a picture is taken, and `exportTheme` says in which colors.
  */
 export function useDiagramExport(root: Readonly<Ref<HTMLElement | null>>, flow: Flow, title: () => string, say: (text: string) => void) {
   const exporting = shallowRef(false)
@@ -40,7 +40,7 @@ export function useDiagramExport(root: Readonly<Ref<HTMLElement | null>>, flow: 
   const nodeParts = () => all<HTMLElement>('.vue-flow__node')
 
   /** The whole Diagram, drawn by html-to-image's `render`. */
-  async function capture(render: typeof toBlob | typeof toSvg, theme: ExportTheme = 'light'): Promise<Blob | string> {
+  async function capture(render: typeof toBlob | typeof toSvg, theme: ExportTheme): Promise<Blob | string> {
     const before = { ...flow.viewport.value }
     exportTheme.value = theme
     exporting.value = true
@@ -96,7 +96,7 @@ export function useDiagramExport(root: Readonly<Ref<HTMLElement | null>>, flow: 
     }
   }
 
-  const renderPng = () => capture(toBlob) as Promise<Blob>
+  const renderPng = (theme: ExportTheme) => capture(toBlob, theme) as Promise<Blob>
   /** The SVG of the Diagram, as an html-to-image data URL. */
   const renderSvg = (theme: ExportTheme) => capture(toSvg, theme) as Promise<string>
 
@@ -105,12 +105,12 @@ export function useDiagramExport(root: Readonly<Ref<HTMLElement | null>>, flow: 
     Object.assign(document.createElement('a'), { href: url, download: `${title()}.png` }).click()
     setTimeout(() => URL.revokeObjectURL(url), 10_000)
   }
-  const exportPng = async () => download(await renderPng())
+  const exportPng = async (theme: ExportTheme) => download(await renderPng(theme))
 
   // The same picture as Export PNG, onto the clipboard. A browser that has no clipboard for this page, or refuses it
   // (it may for a page opened from a file), gets the download instead, and is told so.
-  async function copyPng() {
-    const png = renderPng()
+  async function copyPng(theme: ExportTheme) {
+    const png = renderPng(theme)
     try {
       // Handed over as a promise, so the browser still counts the write as part of the click.
       await navigator.clipboard.write([new ClipboardItem({ 'image/png': png })])

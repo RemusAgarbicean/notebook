@@ -10,11 +10,14 @@ import { memoryFolder, memoryStorage } from '@/core/storage-memory'
 const png = new Blob(['png'], { type: 'image/png' })
 // The theme each SVG was drawn in, as the canvas's classes said at the time.
 const drawn = vi.hoisted(() => [] as string[])
+const theme = (canvas: HTMLElement) => {
+  const c = canvas.closest('.diagram-canvas')!.classList
+  return c.contains('export-dark') ? 'dark' : c.contains('export-light') ? 'light' : 'none'
+}
 vi.mock('html-to-image', () => ({
-  toBlob: async () => png,
+  toBlob: async (canvas: HTMLElement) => (drawn.push(theme(canvas)), png),
   toSvg: async (canvas: HTMLElement) => {
-    const c = canvas.closest('.diagram-canvas')!.classList
-    drawn.push(c.contains('export-dark') ? 'dark' : c.contains('export-light') ? 'light' : 'none')
+    drawn.push(theme(canvas))
     return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent('<svg width="10" height="10"></svg>')
   },
 }))
@@ -123,4 +126,17 @@ test('the Embed opens in the theme the app is in, and the dialog draws it again 
   } finally {
     document.documentElement.classList.remove('dark')
   }
+})
+
+test("PNGs are drawn in the theme the button beside them shows, which starts as the app's", async () => {
+  const toggle = () => app.get('button[aria-label^="PNG theme"]')
+  expect(toggle().attributes('aria-label')).toBe('PNG theme: light')
+  await app.get('button[aria-label="Export PNG"]').trigger('click')
+  await expect.poll(() => downloads.length).toBe(1)
+
+  await toggle().trigger('click')
+  expect(toggle().attributes('aria-label')).toBe('PNG theme: dark')
+  await app.get('button[aria-label="Export PNG"]').trigger('click')
+  await expect.poll(() => downloads.length).toBe(2)
+  expect(drawn).toEqual(['light', 'dark'])
 })
