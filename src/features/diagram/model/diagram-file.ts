@@ -2,9 +2,10 @@ import { Position } from '@vue-flow/core'
 import { RECORD_TYPES, type RecordType } from '@/core/record-types'
 import { frameAround, type Box } from './arrange'
 import { BORDER_NAMES, storedBorder, type BorderName } from './borders'
-import { EDGE_COLORS, EDGE_WIDTHS, edgeData, FRAME_TYPE, NODE_TYPE, serialiseCanvas, TEXT_TYPE, viewportFor, type EdgeOptions, type NodeData } from './canvas'
+import { DIVIDER_TYPE, EDGE_COLORS, EDGE_WIDTHS, edgeData, FRAME_TYPE, NODE_TYPE, serialiseCanvas, TEXT_TYPE, viewportFor, type EdgeOptions, type NodeData } from './canvas'
 import { FRAME_SIZE } from '@/features/diagram/components/DiagramFrame.vue'
 import { TEXT_WIDTH } from '@/features/diagram/components/DiagramText.vue'
+import { placeDivider, withLine } from './divider'
 import { FILL_NAMES, isCustomColor, type CustomColor } from './fills'
 import { tidy, type Direction } from './layout'
 import { SHAPE_NAMES, shapeLayout, shapeOf, type ShapeName } from './shapes'
@@ -21,7 +22,7 @@ export type ImportedDiagram = {
   notes: string
   /** The canvas, as `diagram.canvas` stores it. */
   canvas: string
-  counts: { nodes: number; frames: number; texts: number; edges: number }
+  counts: { nodes: number; frames: number; texts: number; dividers: number; edges: number }
   /** Linked Nodes whose Record isn't in the Notebook: they are plain text instead. */
   unlinked: string[]
 }
@@ -84,7 +85,7 @@ export function readDiagramFile(text: string, find: FindRecord): ImportedDiagram
     return v
   }
 
-  const top = fields('The file', file, ['format', 'version', 'title', 'notes', 'layout', 'snap', 'nodes', 'frames', 'texts', 'edges'])
+  const top = fields('The file', file, ['format', 'version', 'title', 'notes', 'layout', 'snap', 'nodes', 'frames', 'texts', 'dividers', 'edges'])
   if (!top) return { errors }
   if (top.format !== DIAGRAM_FORMAT) fail('format', `should be "${DIAGRAM_FORMAT}"`)
   if (top.version !== DIAGRAM_VERSION) fail('version', `should be ${DIAGRAM_VERSION}`)
@@ -157,6 +158,18 @@ export function readDiagramFile(text: string, find: FindRecord): ImportedDiagram
     const fill = color(`${at}.fill`, t.fill, FILL_NAMES)
     if (id !== undefined && text !== undefined) texts.push({ id, data: { label: text.trim(), fill }, box: place(at, t) })
   })
+  // Dividers are lines at points of the canvas; nothing names them, so they have no id.
+  const dividers: { a: { x: number; y: number }; b: { x: number; y: number }; data: object }[] = []
+  array('dividers', top.dividers).forEach((value, i) => {
+    const at = `dividers[${i}]`
+    const d = fields(at, value, ['x1', 'y1', 'x2', 'y2', 'line', 'width', 'color'])
+    if (!d) return
+    const [x1, y1, x2, y2] = (['x1', 'y1', 'x2', 'y2'] as const).map((k) => (d[k] === undefined ? void fail(`${at}.${k}`, 'is required') : num(`${at}.${k}`, d[k])))
+    const line = oneOf(`${at}.line`, d.line, LINES) ?? 'solid'
+    const width = oneOf(`${at}.width`, d.width, Object.keys(EDGE_WIDTHS) as EdgeOptions['width'][]) ?? 'thin'
+    const color_ = color(`${at}.color`, d.color, Object.keys(EDGE_COLORS) as (keyof typeof EDGE_COLORS)[]) ?? 'grey'
+    if ([x1, y1, x2, y2].every((v) => v !== undefined)) dividers.push({ a: { x: x1!, y: y1! }, b: { x: x2!, y: y2! }, data: withLine({}, { line, width, color: color_ }) })
+  })
   // Checked once every id is known, so a Frame may name a Node listed after it.
   const inFrame = new Map<string, string>()
   frames.forEach((f, i) =>
@@ -199,6 +212,7 @@ export function readDiagramFile(text: string, find: FindRecord): ImportedDiagram
   const all = [...nodes, ...frames, ...texts]
   const placed = all.filter((r) => r.box.x !== undefined && r.box.y !== undefined)
   if (placed.length && placed.length < all.length) fail('Positions', 'give x and y to every Node, Frame and Text, or to none of them and let the import lay them out')
+  if (dividers.length && all.length && !placed.length) fail('dividers', 'are drawn where x1, y1, x2 and y2 say; give x and y to every Node, Frame and Text too, so the Dividers fall where they should')
   if (placed.length) frames.forEach((f, i) => (f.box.width === undefined || f.box.height === undefined) && fail(`frames[${i}]`, 'needs a width and a height when it has x and y'))
   if (errors.length) return { errors }
 
@@ -239,8 +253,13 @@ export function readDiagramFile(text: string, find: FindRecord): ImportedDiagram
       const { x, y } = boxes[internal(t.id)]
       return { id: internal(t.id), type: TEXT_TYPE, position: { x, y }, data: { ...t.data, width: t.box.width ?? TEXT_WIDTH, ...sizeOf({ height: t.box.height }) } }
     }),
+    ...dividers.map((d, i) => {
+      const { position, ends } = placeDivider(d.a, d.b)
+      return { id: String(ids.size + i + 1), type: DIVIDER_TYPE, position, data: { ...ends, ...d.data } }
+    }),
   ]
-  const bounds = all.length ? frameAround(Object.values(boxes)) : { x: 0, y: 0, width: 1, height: 1 }
+  const lines = dividers.map(({ a, b }) => ({ x: Math.min(a.x, b.x), y: Math.min(a.y, b.y), width: Math.abs(a.x - b.x), height: Math.abs(a.y - b.y) }))
+  const bounds = all.length || lines.length ? frameAround([...Object.values(boxes), ...lines]) : { x: 0, y: 0, width: 1, height: 1 }
   const { x, y, zoom } = viewportFor(bounds, SCREEN, 24)
   return {
     title: title!.trim(),
@@ -251,7 +270,7 @@ export function readDiagramFile(text: string, find: FindRecord): ImportedDiagram
       viewport: { x, y, zoom },
       snap: top.snap === true,
     }),
-    counts: { nodes: nodes.length, frames: frames.length, texts: texts.length, edges: edges.length },
+    counts: { nodes: nodes.length, frames: frames.length, texts: texts.length, dividers: dividers.length, edges: edges.length },
     unlinked,
   }
 }

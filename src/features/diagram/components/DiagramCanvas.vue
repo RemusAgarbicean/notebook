@@ -20,7 +20,7 @@ import {
   AlignVerticalDistributeCenter,
   Grid3x3,
 } from 'lucide-vue-next'
-import { ArrowDown, ArrowRight, ClipboardCopy, CodeXml, Frame, ImageDown, Maximize2, Minimize2, Redo2, SquareDashedMousePointer, SquareMenu, SquarePlus, Trash2, Type, Undo2, Unlink } from 'lucide-vue-next'
+import { ArrowDown, ArrowRight, ClipboardCopy, CodeXml, Frame, ImageDown, Maximize2, Minimize2, Redo2, SeparatorHorizontal, SquareDashedMousePointer, SquareMenu, SquarePlus, Trash2, Type, Undo2, Unlink } from 'lucide-vue-next'
 import { effect, markRaw, nextTick, onBeforeUnmount, ref, shallowRef, useTemplateRef } from 'vue'
 import { focusable, vDialog } from '@/components/ui/dialog'
 import { db, markDirty } from '@/core/notebook'
@@ -42,6 +42,7 @@ import {
   NEW_EDGE_DATA,
   NODE_TYPE,
   TEXT_TYPE,
+  DIVIDER_TYPE,
   nextId,
   parseCanvas,
   serialiseCanvas,
@@ -56,6 +57,9 @@ import EmbedDialog from './EmbedDialog.vue'
 import DiagramFrame, { FRAME_SIZE } from './DiagramFrame.vue'
 import DiagramNode from './DiagramNode.vue'
 import DiagramText, { TEXT_WIDTH } from './DiagramText.vue'
+import DiagramDivider from './DiagramDivider.vue'
+import LinePicker from './LinePicker.vue'
+import { DIVIDER_LENGTH, lineOptions, placeDivider, withLine, type LineOptions } from '@/features/diagram/model/divider'
 import BorderPicker from './BorderPicker.vue'
 import { storedBorder, type BorderName } from '@/features/diagram/model/borders'
 import FillPicker from './FillPicker.vue'
@@ -76,6 +80,7 @@ const nodeTypes = {
   [NODE_TYPE]: markRaw(DiagramNode) as unknown as NodeComponent,
   [FRAME_TYPE]: markRaw(DiagramFrame) as unknown as NodeComponent,
   [TEXT_TYPE]: markRaw(DiagramText) as unknown as NodeComponent,
+  [DIVIDER_TYPE]: markRaw(DiagramDivider) as unknown as NodeComponent,
 }
 // Every Edge is drawn by ours; `default` is the type of an Edge that names none, so nothing is stored.
 const edgeTypes = { default: markRaw(DiagramEdge) as unknown as EdgeComponent }
@@ -327,6 +332,14 @@ function addText() {
   addNodes({ id, type: TEXT_TYPE, position: { x: x - TEXT_WIDTH / 2 + 40, y }, data: { label: '', width: TEXT_WIDTH } })
   select([id])
 }
+// A level Divider across the middle of the view, selected so its ends can be dragged at once.
+function addDivider() {
+  const id = nextId(nodes.value)
+  const { x, y } = spot()
+  const { position, ends } = placeDivider({ x: x + 40 - DIVIDER_LENGTH / 2, y: y + 17 }, { x: x + 40 + DIVIDER_LENGTH / 2, y: y + 17 })
+  addNodes({ id, type: DIVIDER_TYPE, position, data: ends })
+  select([id])
+}
 // A Node linked to the Record; one that is on the Diagram already is simply there twice.
 const addRecord = ({ type, id, title }: Titled) => addNode({ label: title, recordType: type, recordId: id })
 function onDoubleClick(e: MouseEvent) {
@@ -484,6 +497,12 @@ function saveLabel({ text, ...options }: EdgeDraft) {
   edge.label = text.trim() || undefined
   edge.data = edgeData(options)
 }
+function setLine(ids: string[], change: Partial<LineOptions>) {
+  for (const id of ids) {
+    const n = findNode(id)
+    if (n?.type === DIVIDER_TYPE) n.data = withLine(n.data, { ...lineOptions(n.data), ...change })
+  }
+}
 function setFill(ids: string[], fill: Fill | null) {
   // An undefined fill is left out of the saved JSON.
   for (const id of ids) updateNodeData(id, { fill: fill ?? undefined })
@@ -620,7 +639,9 @@ const menuNode = () => (menu.value?.ids.length === 1 ? [findNode(menu.value.ids[
 const menuShape = () => shapeOf(menu.value!.ids.map((id) => findNode(id)).find((n) => n && isNode(n))?.data.shape)
 const menuHasNodes = () => menu.value!.ids.some((id) => isNode(findNode(id) ?? {}))
 // Borders are for Nodes and Frames; a Text shows its edge only while selected.
-const menuHasBorders = () => menu.value!.ids.some((id) => findNode(id)?.type !== TEXT_TYPE)
+const menuHasBorders = () => menu.value!.ids.some((id) => ![TEXT_TYPE, DIVIDER_TYPE].includes(findNode(id)?.type ?? ''))
+// Only Dividers: their menu is the look of the line, not a fill.
+const menuDividers = () => menu.value!.ids.every((id) => findNode(id)?.type === DIVIDER_TYPE)
 const makeType = ref<RecordType>('system')
 
 function link(id: string, { type, id: recordId, title }: Titled) {
@@ -642,8 +663,8 @@ function unlink(id: string) {
 
 function runTidy(direction: Direction) {
   lastTidy = direction
-  // Texts are notes beside the drawing: Tidy leaves them where they are.
-  const boxes = tidy(placed().filter((n) => findNode(n.id)?.type !== TEXT_TYPE), edges.value, direction)
+  // Texts and Dividers are placed by hand beside the drawing: Tidy leaves them where they are.
+  const boxes = tidy(placed().filter((n) => ![TEXT_TYPE, DIVIDER_TYPE].includes(findNode(n.id)?.type ?? '')), edges.value, direction)
   const [targetPosition, sourcePosition] =
     direction === 'LR' ? [Position.Left, Position.Right] : [Position.Top, Position.Bottom]
   for (const n of nodes.value) {
@@ -707,6 +728,9 @@ const tool =
         </button>
         <button type="button" :class="tool" aria-label="Add Text" title="Add Text: a note in Markdown, with formatting; nothing connects to it" @click="addText">
           <Type />
+        </button>
+        <button type="button" :class="tool" aria-label="Add Divider" title="Add Divider: a line to separate parts of the Diagram; drag its ends to change it" @click="addDivider">
+          <SeparatorHorizontal />
         </button>
         <RecordPicker data-testid="add-record" class="ml-1 w-28" label="Add Record" title="Add Record: a Node linked to a Record" @pick="addRecord" />
       </div>
@@ -840,8 +864,15 @@ const tool =
       :style="{ left: `${menu.x}px`, top: `${menu.y}px` }"
       @keydown="onMenuKey"
     >
-      <span class="text-xs text-muted-foreground">Fill</span>
-      <FillPicker :current="findNode(menu.ids[0])?.data.fill" @pick="setFill(menu.ids, $event)" />
+      <template v-if="menuDividers()">
+        <span class="text-xs text-muted-foreground">Line</span>
+        <!-- click.stop: the menu stays open, to set color, thickness and dashes in one go. -->
+        <LinePicker :current="lineOptions(findNode(menu.ids[0])?.data)" @click.stop @pick="setLine(menu.ids, $event)" />
+      </template>
+      <template v-else>
+        <span class="text-xs text-muted-foreground">Fill</span>
+        <FillPicker :current="findNode(menu.ids[0])?.data.fill" @pick="setFill(menu.ids, $event)" />
+      </template>
       <template v-if="menuHasBorders()">
         <span class="text-xs text-muted-foreground">Border</span>
         <BorderPicker @pick="setBorder(menu.ids, $event)" />

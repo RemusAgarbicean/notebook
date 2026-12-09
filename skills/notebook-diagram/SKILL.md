@@ -29,6 +29,7 @@ A Diagram file is one JSON object that describes a whole Diagram: its Nodes, Fra
   "nodes": [],
   "frames": [],
   "texts": [],
+  "dividers": [],
   "edges": []
 }
 ```
@@ -44,6 +45,7 @@ A Diagram file is one JSON object that describes a whole Diagram: its Nodes, Fra
 | `nodes` | no | list of Nodes |
 | `frames` | no | list of Frames |
 | `texts` | no | list of Texts |
+| `dividers` | no | list of Dividers |
 | `edges` | no | list of Edges |
 
 No other fields are allowed, here or in any object below. A misspelled field is an error, not ignored.
@@ -116,6 +118,20 @@ A Text is a note on the canvas, written in Markdown and shown formatted: an expl
 | `width` | no | in pixels; 240 by default. The height follows the text. |
 | `height` | no | a minimum height in pixels |
 | `x`, `y` | no | see Positions |
+
+## Dividers
+
+A Divider is a straight line on its own, to separate parts of a Diagram: phases, swim lanes, before and after. Nothing connects to it and it has no id. Its ends are points on the canvas, so **a Diagram with Dividers needs positions** (`x` and `y`) on every Node, Frame and Text; see Positions. For groups that the layout should keep together, use a Frame instead.
+
+```json
+{ "x1": 0, "y1": 260, "x2": 900, "y2": 260, "line": "dashed" }
+```
+
+| Field | Required | Value |
+|---|---|---|
+| `x1`, `y1` | yes | one end, in pixels |
+| `x2`, `y2` | yes | the other end |
+| `line`, `width`, `color` | no | as for Edges: `solid` or `dashed`; `thin`, `medium` or `thick`; a palette color or `#rrggbb` |
 
 ## Edges
 

@@ -5,6 +5,7 @@ import { BORDER_NAMES } from './borders'
 import { FILL_NAMES } from './fills'
 import { SHAPE_NAMES } from './shapes'
 import { EDGE_COLORS, EDGE_WIDTHS, edgeOptions, parseCanvas } from './canvas'
+import { dividerEnds, lineOptions, type Ends } from './divider'
 import { guessSize, readDiagramFile, type FindRecord, type ImportedDiagram } from './diagram-file'
 import { parentsOf } from './arrange'
 
@@ -29,7 +30,7 @@ test('a laid-out file keeps every look: shapes, fills, borders, sizes, Frames, E
     frames: [{ id: 'f', label: 'Procure', fill: 'purple', border: 'dotted', x: -20, y: -40, width: 600, height: 200 }],
     edges: [{ from: 'po', to: 'pay', label: 'yes', arrow: 'both', line: 'dashed', path: 'step', width: 'thick', color: 'blue' }],
   })
-  expect(imported).toMatchObject({ title: 'S2P overview', notes: 'From the **workshop**', counts: { nodes: 2, frames: 1, texts: 0, edges: 1 }, unlinked: [] })
+  expect(imported).toMatchObject({ title: 'S2P overview', notes: 'From the **workshop**', counts: { nodes: 2, frames: 1, texts: 0, dividers: 0, edges: 1 }, unlinked: [] })
 
   const canvas = parseCanvas(imported.canvas)
   expect(canvas.snap).toBe(true)
@@ -113,7 +114,7 @@ test('Texts come in as Markdown notes, in a column right of a laid-out drawing, 
     ],
     edges: [{ from: 'a', to: 'b' }],
   })
-  expect(imported.counts).toEqual({ nodes: 2, frames: 0, texts: 2, edges: 1 })
+  expect(imported.counts).toEqual({ nodes: 2, frames: 0, texts: 2, dividers: 0, edges: 1 })
   const canvas = parseCanvas(imported.canvas)
   const [a, b, n1, n2] = canvas.nodes
   expect([n1.type, n1.data, n2.data]).toEqual(['text', { label: '**Assumptions**\n- one approver', fill: 'grey', width: 240 }, { label: 'Second', width: 300 }])
@@ -126,6 +127,30 @@ test('Texts come in as Markdown notes, in a column right of a laid-out drawing, 
     'edges[0].to: "t" is a Text; Edges join Nodes',
   ])
   expect(errors({ texts: [{ id: 't' }] })).toEqual(['texts[0].text: is required'])
+})
+
+test('Dividers come in at the points the file gives, styled as Edges are, and need a placed Diagram', () => {
+  const imported = ok({
+    nodes: [{ id: 'a', label: 'A', x: 0, y: 0 }],
+    dividers: [{ x1: 0, y1: 100, x2: 400, y2: 100, line: 'dashed', color: 'red' }],
+  })
+  expect(imported.counts).toMatchObject({ nodes: 1, dividers: 1 })
+  const d = parseCanvas(imported.canvas).nodes[1]
+  expect(d.type).toBe('divider')
+  expect(dividerEnds(d.position, d.data as Partial<Ends>)).toEqual([
+    { x: 0, y: 100 },
+    { x: 400, y: 100 },
+  ])
+  expect(lineOptions(d.data)).toEqual({ line: 'dashed', width: 'thin', color: 'red' })
+
+  expect(errors({ nodes: [{ id: 'a', label: 'A' }], dividers: [{ x1: 0, y1: 0, x2: 1, y2: 0 }] })).toEqual([
+    'dividers: are drawn where x1, y1, x2 and y2 say; give x and y to every Node, Frame and Text too, so the Dividers fall where they should',
+  ])
+  expect(errors({ dividers: [{ x1: 0, y1: 0, x2: 'far', id: 'd' }] })).toEqual([
+    expect.stringMatching(/^dividers\[0\]\.id: isn't a field here/),
+    'dividers[0].x2: should be a number',
+    'dividers[0].y2: is required',
+  ])
 })
 
 test('positions are all or nothing, and text that is not JSON says so', () => {

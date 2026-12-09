@@ -125,3 +125,57 @@ test('the Edge dialog, opened with a right-click, can delete the Edge', async ()
   expect(app.find('[data-testid="edge-label-dialog"]').exists()).toBe(false)
   await expect.poll(() => saved().edges).toHaveLength(0)
 })
+
+// --- Dividers
+
+const divider = (n: string) => ({ id: n, type: 'divider', position: { x: 0, y: 300 }, data: { x1: 8, y1: 8, x2: 208, y2: 8 } })
+
+test('Add Divider draws a level line, selected, that nothing connects to; Tidy leaves it where it is', async () => {
+  await open()
+  await button('Add Divider').trigger('click')
+  await flushPromises()
+  const d = flow().nodes.value.find((n) => n.type === 'divider')!
+  expect(d.selected).toBe(true)
+  expect(d.data.y1).toBe(d.data.y2)
+  expect(d.data.x2 - d.data.x1).toBe(320)
+  expect(app.get('[data-testid="diagram-divider"]').findAll('.vue-flow__handle')).toHaveLength(0)
+  expect(app.findAll('[data-testid="divider-end"]')).toHaveLength(2)
+
+  const at = { ...d.position }
+  await button('Tidy left to right').trigger('click')
+  await flushPromises()
+  expect(flow().findNode(d.id)!.position).toEqual(at)
+  await expect.poll(() => saved().nodes.some((n) => n.type === 'divider')).toBe(true)
+})
+
+test("dragging a Divider's end moves only that end, as one undo step", async () => {
+  await open([node('1', 0), node('2', 200), divider('3')])
+  flow().addSelectedNodes([flow().findNode('3')!])
+  await flushPromises()
+  const end = app.findAll('[data-testid="divider-end"]')[1]
+  await end.trigger('pointerdown', { clientX: 0, clientY: 0, pointerId: 1 })
+  await end.trigger('pointermove', { clientX: 0, clientY: 100, pointerId: 1 })
+  await end.trigger('pointerup', { pointerId: 1 })
+  await flushPromises()
+  const d = flow().findNode('3')!
+  const { x, y } = d.position
+  expect([x + d.data.x1, y + d.data.y1, x + d.data.x2, y + d.data.y2]).toEqual([8, 308, 208, 408])
+
+  await ctrl('z')
+  expect(flow().findNode('3')!.data).toMatchObject({ x1: 8, y1: 8, x2: 208, y2: 8 })
+})
+
+test("a Divider's menu sets its line's color, thickness and dashes instead of a fill", async () => {
+  await open([node('1', 0), node('2', 200), divider('3')])
+  await contextMenu('3')
+  const menu = app.get('[role="menu"]')
+  expect(menu.find('[aria-label="Fill blue"]').exists()).toBe(false)
+  expect(menu.find('[aria-label="Border none"]').exists()).toBe(false)
+  await menu.get('[aria-label="Line red"]').trigger('click')
+  await menu.findAll('button').find((b) => b.text() === 'Thick')!.trigger('click')
+  await menu.findAll('button').find((b) => b.text() === 'Dashed')!.trigger('click')
+  expect(flow().findNode('3')!.data).toEqual({ x1: 8, y1: 8, x2: 208, y2: 8, color: 'red', width: 'thick', dash: true })
+  const line = app.get('.divider-line').element as SVGLineElement
+  expect(line.style.strokeWidth).toBe('5')
+  expect(line.style.strokeDasharray).not.toBe('')
+})
