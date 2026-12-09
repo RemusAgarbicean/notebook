@@ -1,4 +1,4 @@
-// An exported Diagram as one HTML file, to embed read-only with an <iframe>: the picture (the same one Export PNG
+// A Diagram as one HTML page, to embed read-only with an <iframe>: the picture (the same one Export PNG
 // draws, kept as SVG) with pan, zoom and the Nodes' tooltips. It loads nothing and runs nothing but its own script.
 
 const escape = (s: string) => s.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`)
@@ -72,3 +72,10 @@ fit()
 </html>
 `
 }
+
+/**
+ * The code to paste into another page: an iframe that carries `page` itself, so there is no file to host.
+ * Sandboxed: its script runs, but it can't reach the page around it.
+ */
+export const iframeCode = (title: string, page: string, { width, height }: { width: number; height: number }) =>
+  `<iframe title="${escape(title)}" width="${width}" height="${height}" style="border: 0" sandbox="allow-scripts" srcdoc="${escape(page)}"></iframe>`

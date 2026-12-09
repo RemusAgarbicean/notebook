@@ -79,7 +79,20 @@ test('Export PNG downloads the picture under the Diagram\'s title', async () => 
   expect(notice().exists()).toBe(false)
 })
 
-test('Export HTML downloads a page to embed, under the Diagram\'s title', async () => {
-  await app.get('button[aria-label="Export HTML"]').trigger('click')
-  await expect.poll(() => downloads).toEqual(['S2P overview.html'])
+test('Embed shows iframe code of the chosen size, and Copy code puts it on the clipboard', async () => {
+  const written: string[] = []
+  vi.stubGlobal('navigator', { ...navigator, platform: navigator.platform, clipboard: { writeText: async (t: string) => void written.push(t) } })
+
+  await app.get('button[aria-label="Embed"]').trigger('click')
+  await expect.poll(() => app.find('[data-testid="embed-dialog"]').exists()).toBe(true)
+  await app.get('[data-testid="embed-width"]').setValue(640)
+  await app.get('[data-testid="embed-height"]').setValue(360)
+  const code = (app.get('[data-testid="embed-code"]').element as HTMLTextAreaElement).value
+  expect(code).toMatch(/^<iframe title="S2P overview" width="640" height="360" .*srcdoc="&#60;!doctype html&#62;/)
+
+  await app.get('[data-testid="dialog-confirm"]').trigger('click')
+  await expect.poll(() => written).toEqual([code])
+  expect(app.find('[data-testid="embed-dialog"]').exists()).toBe(false)
+  expect(notice().text()).toBe('Embed code copied to the clipboard')
+  expect(downloads).toEqual([])
 })

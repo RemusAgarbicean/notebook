@@ -22,6 +22,7 @@ import {
 } from 'lucide-vue-next'
 import { ArrowDown, ArrowRight, ClipboardCopy, CodeXml, Frame, ImageDown, Maximize2, Minimize2, Redo2, SquareMenu, SquarePlus, Undo2, Unlink } from 'lucide-vue-next'
 import { computed, effect, markRaw, nextTick, onBeforeUnmount, ref, shallowRef, useTemplateRef, watch } from 'vue'
+import { copyText } from '../clipboard'
 import ConfirmDialog from '../ConfirmDialog.vue'
 import { focusable, vDialog } from '../dialog'
 import { db, markDirty } from '../notebook'
@@ -50,7 +51,7 @@ import {
   type NodeData,
 } from './canvas'
 import DiagramEdge from './DiagramEdge.vue'
-import { embedHtml } from './embed'
+import { embedHtml, iframeCode } from './embed'
 import DiagramFrame, { FRAME_SIZE } from './DiagramFrame.vue'
 import DiagramNode from './DiagramNode.vue'
 import BorderPicker from './BorderPicker.vue'
@@ -707,14 +708,27 @@ async function capture(render: typeof toBlob | typeof toSvg): Promise<Blob | str
 
 const renderPng = () => capture(toBlob) as Promise<Blob>
 
-function download(file: Blob, extension = 'png') {
-  const url = URL.createObjectURL(file)
-  Object.assign(document.createElement('a'), { href: url, download: `${props.record.title}.${extension}` }).click()
+function download(png: Blob) {
+  const url = URL.createObjectURL(png)
+  Object.assign(document.createElement('a'), { href: url, download: `${props.record.title}.png` }).click()
   setTimeout(() => URL.revokeObjectURL(url), 10_000)
 }
 const exportPng = async () => download(await renderPng())
-const exportHtml = async () =>
-  download(new Blob([embedHtml(props.record.title, (await capture(toSvg)) as string)], { type: 'text/html' }), 'html')
+
+// --- Embed: code to paste into another page, the Diagram read-only in an iframe.
+
+// The page the iframe carries, while the Embed dialog is open.
+const embedPage = ref<string | null>(null)
+// Kept between openings: the last size chosen is likely the next one.
+const embedSize = ref({ width: 800, height: 500 })
+const embedCode = computed(() => embedPage.value && iframeCode(props.record.title, embedPage.value, embedSize.value))
+const openEmbed = async () => (embedPage.value = embedHtml(props.record.title, (await capture(toSvg)) as string))
+async function copyEmbed() {
+  // A refused clipboard leaves the dialog open, so the code can still be selected and copied by hand.
+  if (!(await copyText(embedCode.value!))) return say("The clipboard isn't available here: select the code and copy it")
+  embedPage.value = null
+  say('Embed code copied to the clipboard')
+}
 
 // What the last copy came to; shown in the toolbar for a few seconds.
 const notice = ref('')
@@ -845,10 +859,10 @@ const tool =
         <button
           type="button"
           :class="tool"
-          aria-label="Export HTML"
-          title="Export HTML: download the Diagram as a page to embed read-only, with pan, zoom and tooltips"
+          aria-label="Embed"
+          title="Embed: code to put the Diagram in another page, read-only, with pan, zoom and tooltips"
           :disabled="exporting"
-          @click="exportHtml"
+          @click="openEmbed"
         >
           <CodeXml />
         </button>
@@ -958,6 +972,35 @@ const tool =
           </label>
         </span>
       </fieldset>
+    </ConfirmDialog>
+    <ConfirmDialog
+      v-if="embedCode"
+      data-testid="embed-dialog"
+      title="Embed"
+      confirm-label="Copy code"
+      @confirm="copyEmbed"
+      @cancel="embedPage = null"
+    >
+      <div class="flex gap-3">
+        <label class="flex items-center gap-2">
+          Width
+          <input v-model.number="embedSize.width" data-testid="embed-width" type="number" min="100" step="10" class="h-8 w-20 rounded-md border bg-background px-2" />
+        </label>
+        <label class="flex items-center gap-2">
+          Height
+          <input v-model.number="embedSize.height" data-testid="embed-height" type="number" min="100" step="10" class="h-8 w-20 rounded-md border bg-background px-2" />
+        </label>
+        <span class="self-center text-muted-foreground">pixels</span>
+      </div>
+      <textarea
+        data-testid="embed-code"
+        aria-label="Embed code"
+        readonly
+        rows="5"
+        :value="embedCode"
+        class="w-full resize-none rounded-md border bg-muted px-2 py-1 font-mono text-xs break-all"
+        @focus="($event.target as HTMLTextAreaElement).select()"
+      />
     </ConfirmDialog>
   </section>
 </template>
