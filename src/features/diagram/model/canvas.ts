@@ -37,6 +37,11 @@ export const FRAME_TYPE = 'frame'
  * Its data has the Markdown as its label, a width and maybe a height and a fill.
  */
 export const TEXT_TYPE = 'text'
+/**
+ * The node type of a Divider: a straight line on its own, to separate parts of a Diagram. Nothing connects to it.
+ * Its data has the ends of the line inside its box (see divider.ts) and an Edge's line options: color, width, dash.
+ */
+export const DIVIDER_TYPE = 'divider'
 
 /** The default color of an Edge and its arrowheads, in both themes and in the export. */
 export const EDGE_GREY = '#a1a1aa'

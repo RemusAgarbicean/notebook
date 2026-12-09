@@ -5,11 +5,12 @@ import '../diagram.css'
 import { VueFlow, type EdgeComponent, type NodeComponent } from '@vue-flow/core'
 import { computed, markRaw } from 'vue'
 import { getRecord } from '@/core/records'
-import { FRAME_TYPE, NODE_TYPE, parseCanvas, TEXT_TYPE } from '@/features/diagram/model/canvas'
+import { DIVIDER_TYPE, FRAME_TYPE, NODE_TYPE, parseCanvas, TEXT_TYPE } from '@/features/diagram/model/canvas'
 import DiagramEdge from './DiagramEdge.vue'
 import DiagramFrame from './DiagramFrame.vue'
 import DiagramNode from './DiagramNode.vue'
 import DiagramText from './DiagramText.vue'
+import DiagramDivider from './DiagramDivider.vue'
 
 // A Diagram drawn as a picture on another Record's page: fitted to its box, nothing to select, drag or edit.
 // The look comes from diagram.css, through the `diagram-canvas` class.
@@ -19,6 +20,7 @@ const nodeTypes = {
   [NODE_TYPE]: markRaw(DiagramNode) as unknown as NodeComponent,
   [FRAME_TYPE]: markRaw(DiagramFrame) as unknown as NodeComponent,
   [TEXT_TYPE]: markRaw(DiagramText) as unknown as NodeComponent,
+  [DIVIDER_TYPE]: markRaw(DiagramDivider) as unknown as NodeComponent,
 }
 const edgeTypes = { default: markRaw(DiagramEdge) as unknown as EdgeComponent }
 
