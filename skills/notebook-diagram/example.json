@@ -1,0 +1,33 @@
+{
+  "format": "notebook-diagram",
+  "version": 1,
+  "title": "Purchase-to-pay",
+  "notes": "From requisition to payment. The approval loop repeats until the PO is approved.",
+  "layout": "LR",
+  "nodes": [
+    { "id": "start", "label": "Need", "shape": "terminator", "fill": "grey" },
+    { "id": "req", "label": "Raise requisition", "shape": "process" },
+    { "id": "approve", "label": "Approved?", "shape": "diamond", "fill": "orange" },
+    { "id": "rework", "label": "Rework request", "shape": "process", "border": "dashed" },
+    { "id": "po", "label": "Purchase order", "shape": "document", "fill": "blue" },
+    { "id": "ariba", "label": "SAP Ariba", "shape": "cylinder", "link": { "type": "system", "title": "SAP Ariba" } },
+    { "id": "match", "label": "3-way match", "shape": "process", "fill": "green" },
+    { "id": "pay", "label": "Pay supplier", "shape": "terminator", "fill": "green" },
+    { "id": "tip", "label": "Above 10k needs a second approver", "shape": "note" }
+  ],
+  "frames": [
+    { "id": "procure", "label": "Procure", "fill": "purple", "contains": ["req", "approve", "rework", "po"] },
+    { "id": "payables", "label": "Payables", "fill": "green", "border": "dashed", "contains": ["match", "pay"] }
+  ],
+  "edges": [
+    { "from": "start", "to": "req" },
+    { "from": "req", "to": "approve" },
+    { "from": "approve", "to": "po", "label": "yes" },
+    { "from": "approve", "to": "rework", "label": "no", "color": "red" },
+    { "from": "rework", "to": "approve", "label": "resubmit", "color": "red", "line": "dashed" },
+    { "from": "po", "to": "ariba", "arrow": "none", "line": "dashed" },
+    { "from": "po", "to": "match", "width": "medium" },
+    { "from": "match", "to": "pay", "width": "medium" },
+    { "from": "tip", "to": "approve", "arrow": "none", "line": "dashed" }
+  ]
+}

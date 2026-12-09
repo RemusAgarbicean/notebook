@@ -23,8 +23,13 @@ function run(nodes: Tidied[], edges: { source: string; target: string }[], direc
  * Tidy boxes (top-left corners, as Vue Flow wants them) for every Node and Frame, by id.
  * Nodes keep their size. What was in a Frame stays together and in it; the Frame is drawn around it again.
  */
-export function tidy(nodes: Tidied[], edges: { source: string; target: string }[], direction: Direction): Record<string, Box> {
-  const parents = parentsOf(nodes.map((n) => ({ x: 0, y: 0, ...n })))
+export function tidy(
+  nodes: Tidied[],
+  edges: { source: string; target: string }[],
+  direction: Direction,
+  // Which Frame each Node is in, by id; by default, the Frame it lies in now.
+  parents: Record<string, string> = parentsOf(nodes.map((n) => ({ x: 0, y: 0, ...n }))),
+): Record<string, Box> {
   let graph: Graph
   try {
     graph = run(nodes, edges, direction, parents)

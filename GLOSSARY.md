@@ -140,6 +140,10 @@ _Avoid_: Reference field, foreign key
 A canvas of Nodes and Edges, used for mind maps and system diagrams.
 _Avoid_: Mind map, chart, canvas
 
+**Diagram file**:
+A whole Diagram as JSON (format "notebook-diagram"), written by hand or by an agent with the notebook-diagram skill; importing one makes a new Diagram. Its links name Records by type and title, not id.
+_Avoid_: Diagram JSON, diagram export
+
 **Attached Diagram**:
 A Diagram in a Concept's, Process's or Project's Diagrams slot (a "shows" Relation); that page draws it as a picture that opens the Diagram.
 _Avoid_: Embedded diagram, linked diagram

@@ -1,0 +1,132 @@
+---
+name: notebook-diagram
+description: Writes a Diagram file, the JSON the Notebook app imports as a new Diagram (Diagrams list → Import a Diagram). Use whenever someone asks for a diagram, flowchart, process map, system landscape, mind map or org chart for their Notebook, or to turn notes, a process description or a list of systems into one.
+---
+
+# Notebook Diagram files
+
+A Diagram file is one JSON object that describes a whole Diagram: its Nodes, Frames and Edges and how each looks. The user imports it from the Diagrams list (**Import a Diagram** button), which makes a new Diagram and opens it. The import checks the file strictly and lists every mistake with where it is, so follow this page exactly.
+
+## Workflow
+
+1. Work out what the diagram is for: the steps, systems, people or ideas (Nodes), the groups they fall into (Frames), and how they connect (Edges). Ask only if the subject itself is unclear.
+2. Write the file. Leave out positions (`x`, `y`) so the import lays everything out, unless the user gave you an exact layout.
+3. Check it against the rules below, then save it as `<title>.json` (or show it in a `json` code block when you can't write files).
+4. Tell the user to import it from the Diagrams list with **Import a Diagram**, and that **Tidy** in the Diagram's toolbar re-lays it out if needed.
+
+`example.json` next to this file is a complete, valid example: a purchase-to-pay process with a decision, a two-way approval loop, Frames and a linked System.
+
+## The file
+
+```json
+{
+  "format": "notebook-diagram",
+  "version": 1,
+  "title": "Purchase-to-pay",
+  "notes": "Optional Markdown shown on the Diagram's page.",
+  "layout": "LR",
+  "snap": false,
+  "nodes": [],
+  "frames": [],
+  "edges": []
+}
+```
+
+| Field | Required | Value |
+|---|---|---|
+| `format` | yes | always `"notebook-diagram"` |
+| `version` | yes | always `1` |
+| `title` | yes | the Diagram's title, not empty |
+| `notes` | no | Markdown for the Diagram's notes |
+| `layout` | no | `"LR"` (left to right, the default) or `"TB"` (top to bottom): the way the import lays things out and the way Edges leave Nodes |
+| `snap` | no | `true` to turn on snap to grid |
+| `nodes` | no | list of Nodes |
+| `frames` | no | list of Frames |
+| `edges` | no | list of Edges |
+
+No other fields are allowed, here or in any object below. A misspelled field is an error, not ignored.
+
+## Nodes
+
+```json
+{ "id": "approve", "label": "Approved?", "shape": "diamond", "fill": "orange", "border": "dashed" }
+```
+
+| Field | Required | Value |
+|---|---|---|
+| `id` | yes | any non-empty string, unique among all Nodes **and** Frames. Use short readable ids (`"req"`, `"ariba"`). |
+| `label` | yes, unless `link` is given | the text; `\n` starts a new line. Keep it short: about 30 characters a line. |
+| `shape` | no | a shape name from the list below; `"rectangle"` by default |
+| `fill` | no | `"grey"`, `"red"`, `"orange"`, `"green"`, `"blue"` or `"purple"`; no fill by default |
+| `border` | no | `"solid"` (default), `"dashed"`, `"dotted"` or `"none"` |
+| `link` | no | `{ "type": "<record type>", "title": "<exact title>" }`: links the Node to a Record already in the Notebook, see below |
+| `width`, `height` | no | size in pixels; leave out to fit the text |
+| `x`, `y` | no | top-left corner in pixels; see Positions |
+
+### Shapes
+
+| Use for | Names |
+|---|---|
+| Basic | `rectangle`, `rounded`, `pill`, `circle`, `ellipse`, `triangle`, `right-triangle`, `pentagon`, `hexagon`, `octagon`, `star`, `plus`, `parallelogram`, `trapezoid` |
+| Flowchart | `terminator` (start/end), `process` (step), `diamond` (decision), `data` (input/output), `document`, `documents` (several), `predefined` (subprocess), `manual-input`, `manual-operation`, `preparation`, `delay` (wait), `display` (screen), `stored-data`, `internal-storage`, `connector`, `off-page` (off-page connector), `merge`, `extract`, `or`, `summing-junction` |
+| Data and systems | `cylinder` (database), `database-stack` (several databases), `queue`, `server`, `cloud` (SaaS, internet), `component`, `folder` |
+| People | `actor` (role, stick figure), `person` |
+| Annotation | `note` (plain text, no border: use for comments), `folded-note` (a sticky note), `speech`, `callout`, `bracket` |
+| Arrows | `arrow-right`, `arrow-left`, `arrow-up`, `arrow-down`, `arrow-left-right`, `block-arrow`, `chevron` (a stage in a sequence) |
+
+For a flowchart: `terminator` for start and end, `process` for steps, `diamond` for decisions with Edges labelled `"yes"` / `"no"`. For a system landscape: `cylinder` for databases, `cloud` for SaaS, `server` or `component` for applications, `actor` for user roles.
+
+### Links to Records
+
+`link` ties a Node to a Record the user already keeps, so the Node shows that Record's title and opens it. `type` is one of `system`, `acronym`, `person`, `team`, `process`, `concept`, `snippet`, `project`, `questionnaire`, `diagram`, `bookmark`, `open_question`, `task`, `journal_entry`. `title` must match the Record's title (case doesn't matter).
+
+Only add links for Records you know exist, from what the user told you or pasted. When no Record has that title, the import keeps the Node as plain text with `label` (or the link's title) and tells the user which links it couldn't make; nothing else is created.
+
+## Frames
+
+A Frame is a titled box drawn behind a group of Nodes: a phase, a team, a system boundary.
+
+```json
+{ "id": "procure", "label": "Procure", "fill": "purple", "contains": ["req", "approve", "po"] }
+```
+
+| Field | Required | Value |
+|---|---|---|
+| `id` | yes | unique among all Nodes and Frames |
+| `label` | no | the title shown at its top |
+| `fill`, `border` | no | as for Nodes |
+| `contains` | no | ids of the Nodes inside it. A Node is in at most one Frame; Frames can't contain Frames. |
+| `x`, `y`, `width`, `height` | no | see Positions |
+
+## Edges
+
+```json
+{ "from": "approve", "to": "rework", "label": "no", "color": "red" }
+```
+
+| Field | Required | Value |
+|---|---|---|
+| `from`, `to` | yes | Node ids (not Frames). The arrow points at `to`. |
+| `label` | no | short text on the line |
+| `arrow` | no | `"end"` (default), `"both"` or `"none"` |
+| `line` | no | `"solid"` (default) or `"dashed"` |
+| `path` | no | `"curved"` (default), `"straight"` or `"step"` (right angles) |
+| `width` | no | `"thin"` (default), `"medium"` or `"thick"` |
+| `color` | no | `"grey"` (default), `"red"`, `"orange"`, `"green"`, `"blue"` or `"purple"` |
+
+A loop or two-way relationship is two Edges, `a → b` and `b → a`: the Notebook draws them side by side. Use `"arrow": "both"` only for a single line that means "both ways at once". Use `"arrow": "none"` with `"line": "dashed"` for loose associations, such as a note pointing at a step.
+
+## Positions
+
+Either every Node and Frame has `x` and `y`, or none has. Mixing is an error.
+
+- **None (recommended):** the import lays the Diagram out in the `layout` direction, keeps each Frame's Nodes together and draws the Frame around them. Any `width`/`height` you give a Frame with Nodes in it is ignored; an empty Frame keeps its size (320 × 200 by default).
+- **All:** coordinates in pixels, `y` growing downwards. Every Frame then also needs `width` and `height`, and a Node is in a Frame when its box lies inside the Frame's box (`contains` is ignored). A Node is about 80–220 px wide and 34–60 px high; leave 80 px between columns and 40 px between rows.
+
+## Before you hand it over
+
+- `format`, `version` and `title` are there; no fields beyond the ones above.
+- Every `id` is unique across Nodes and Frames; every Edge `from`/`to` and Frame `contains` names a Node.
+- Every value is spelled exactly as listed (`"diamond"`, not `"decision"`; `"grey"`, not `"gray"`).
+- Positions: all or none.
+- It is valid JSON: double quotes, no comments, no trailing commas.
