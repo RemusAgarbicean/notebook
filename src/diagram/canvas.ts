@@ -33,30 +33,57 @@ export const NODE_TYPE = 'node'
 /** The node type of a Frame: a titled rectangle behind the Nodes. Its data has a label, a size and maybe a fill. */
 export const FRAME_TYPE = 'frame'
 
-/** The one color of every Edge and arrowhead, in both themes and in the export. */
+/** The default color of an Edge and its arrowheads, in both themes and in the export. */
 export const EDGE_GREY = '#a1a1aa'
+/** The colors an Edge can take: shades that show on the light and the dark canvas alike. Named as the Node fills are. */
+export const EDGE_COLORS = { grey: EDGE_GREY, red: '#ef4444', orange: '#f97316', green: '#22c55e', blue: '#3b82f6', purple: '#a855f7' } as const
+/** How thick an Edge's line is, in pixels. */
+export const EDGE_WIDTHS = { thin: 1.5, medium: 3, thick: 5 } as const
 
 // Inline, because html-to-image fills edge paths black without an inline `fill: none`.
 const EDGE_STYLE = { fill: 'none', stroke: EDGE_GREY, strokeWidth: 1.5 }
 
 /** How an Edge is drawn. Every choice has a default that is not stored, so an Edge saved before these existed looks as it did. */
-export type EdgeOptions = { arrow: 'none' | 'end' | 'both'; line: 'solid' | 'dashed'; path: 'curved' | 'straight' | 'step' }
-/** What an Edge stores of its options: only what differs from no arrowhead, a solid line and a curved path. */
-export type EdgeData = { arrow?: 'end' | 'both'; dash?: true; path?: 'straight' | 'step' }
+export type EdgeOptions = {
+  arrow: 'none' | 'end' | 'both'
+  line: 'solid' | 'dashed'
+  path: 'curved' | 'straight' | 'step'
+  width: keyof typeof EDGE_WIDTHS
+  color: keyof typeof EDGE_COLORS
+}
+/** What an Edge stores of its options: only what differs from no arrowhead, a solid, thin, grey line and a curved path. */
+export type EdgeData = {
+  arrow?: 'end' | 'both'
+  dash?: true
+  path?: 'straight' | 'step'
+  width?: Exclude<EdgeOptions['width'], 'thin'>
+  color?: Exclude<EdgeOptions['color'], 'grey'>
+}
+
+const known = <T extends object>(table: T, value: unknown, fallback: keyof T): keyof T =>
+  typeof value === 'string' && Object.hasOwn(table, value) ? (value as keyof T) : fallback
 
 /** The options of an Edge from its stored data; the default for anything absent or unknown. */
 export function edgeOptions(data: unknown): EdgeOptions {
-  const { arrow, dash, path } = (data ?? {}) as Record<string, unknown>
+  const { arrow, dash, path, width, color } = (data ?? {}) as Record<string, unknown>
   return {
     arrow: arrow === 'end' || arrow === 'both' ? arrow : 'none',
     line: dash === true ? 'dashed' : 'solid',
     path: path === 'straight' || path === 'step' ? path : 'curved',
+    width: known(EDGE_WIDTHS, width, 'thin'),
+    color: known(EDGE_COLORS, color, 'grey'),
   }
 }
 
 /** The data to store for these options. */
-export function edgeData({ arrow, line, path }: EdgeOptions): EdgeData {
-  return { ...(arrow !== 'none' && { arrow }), ...(line === 'dashed' && { dash: true as const }), ...(path !== 'curved' && { path }) }
+export function edgeData({ arrow, line, path, width, color }: EdgeOptions): EdgeData {
+  return {
+    ...(arrow !== 'none' && { arrow }),
+    ...(line === 'dashed' && { dash: true as const }),
+    ...(path !== 'curved' && { path }),
+    ...(width !== 'thin' && { width }),
+    ...(color !== 'grey' && { color }),
+  }
 }
 
 /** The data of an Edge drawn now: it points at its target. */
@@ -70,15 +97,17 @@ export const INTO_SIDE: Record<Position, number> = {
   [Position.Bottom]: -Math.PI / 2,
 }
 
-/** How long an arrowhead is; the line stops this far short of the tip so it does not blunt it. */
+/** How long an arrowhead is on a thin Edge; the line stops this far short of the tip so it does not blunt it. */
 export const ARROW_LENGTH = 9
+/** How long the arrowhead of an Edge `width` pixels thick is: it grows with the line, so it still shows past it. */
+export const arrowLength = (width: number) => ARROW_LENGTH + (width - EDGE_WIDTHS.thin) * 2
 
 const round = (v: number) => Math.round(v * 10) / 10
 
 /** The corners of an arrowhead whose tip is at (x, y) and which points along `angle`, as SVG polygon points. */
-export function arrowHead(x: number, y: number, angle: number): string {
+export function arrowHead(x: number, y: number, angle: number, length = ARROW_LENGTH): string {
   const [cos, sin] = [Math.cos(angle), Math.sin(angle)]
-  const [bx, by, half] = [x - ARROW_LENGTH * cos, y - ARROW_LENGTH * sin, ARROW_LENGTH * 0.4]
+  const [bx, by, half] = [x - length * cos, y - length * sin, length * 0.4]
   return [
     [x, y],
     [bx - half * sin, by + half * cos],
@@ -152,6 +181,24 @@ export function edgeEnd(node: Box, handle: Position, other: Box): { x: number; y
     y: node.y + (position === Position.Top ? 0 : position === Position.Bottom ? node.height : node.height / 2),
   }
 }
+
+type End = { x: number; y: number; position: Position }
+/**
+ * The ends of one Edge of a two-way pair (one from a to b, one from b to a), moved along their sides of the
+ * Nodes to the right of the way the Edge runs, so the two run side by side, each with its own arrowhead.
+ */
+export function keepRight(source: End, target: End, from: Box, to: Box): [End, End] {
+  const dx = to.x + to.width / 2 - (from.x + from.width / 2)
+  const dy = to.y + to.height / 2 - (from.y + from.height / 2)
+  const across = source.position === Position.Top || source.position === Position.Bottom
+  // On screen, y grows downwards: right of travel along (dx, dy) is (-dy, dx).
+  const side = Math.sign(across ? -dy : dx)
+  const gap = side * Math.min(PAIR_GAP, (across ? Math.min(from.width, to.width) : Math.min(from.height, to.height)) / 4)
+  const move = (end: End) => (across ? { ...end, x: end.x + gap } : { ...end, y: end.y + gap })
+  return [move(source), move(target)]
+}
+/** How far each Edge of a two-way pair runs from the middle of the sides, at most. */
+export const PAIR_GAP = 12
 
 /** The viewport that shows all of `bounds` (in canvas coordinates) centred in `size`, with `margin` pixels around it. */
 export function viewportFor(bounds: Box, size: { width: number; height: number }, margin: number): ViewportTransform {

@@ -389,6 +389,30 @@ test('an Edge drawn now has an arrowhead at its end; one saved before has none a
   await expect.poll(() => saved().edges.map((e) => e.data)).toEqual([{}, { arrow: 'end' }])
 })
 
+test('an Edge points the way it was drawn, also when the drag began at a Node\'s target handle', async () => {
+  await open([node('1', 0), node('2', 200), node('3', 400)])
+
+  // Vue Flow names the Node with the source handle the source: here the one the drag ended at.
+  flow().emits.connectStart({ event: new MouseEvent('mousedown'), nodeId: '3', handleId: null, handleType: 'target' })
+  flow().emits.connect({ source: '2', target: '3', sourceHandle: null, targetHandle: null })
+  await flushPromises()
+
+  expect(flow().edges.value.at(-1)).toMatchObject({ source: '3', target: '2' })
+})
+
+test('a drag from a target handle let go over the empty canvas points at the new Node', async () => {
+  await open()
+  flow().emits.connectStart({ event: new MouseEvent('mousedown'), nodeId: '2', handleId: null, handleType: 'target' })
+  // Dispatched first, so the event's target is the canvas.
+  const up = new MouseEvent('mouseup', { clientX: 300, clientY: 300 })
+  app.get('.vue-flow__pane').element.dispatchEvent(up)
+  flow().emits.connectEnd(up)
+  await flushPromises()
+
+  expect(flow().nodes.value).toHaveLength(3)
+  expect(flow().edges.value.at(-1)).toMatchObject({ source: '2', target: flow().nodes.value[2].id })
+})
+
 test('a right-click on an Edge opens its dialog, where arrowheads, dashes and the path are chosen', async () => {
   await open()
   flow().emits.edgeContextMenu({ edge: flow().findEdge('1')!, event: new MouseEvent('contextmenu') })
@@ -413,6 +437,23 @@ test('a right-click on an Edge opens its dialog, where arrowheads, dashes and th
   await ctrl('z')
   expect(flow().findEdge('1')!.data).toEqual({})
   expect(arrows()).toBe(0)
+})
+
+test('an Edge can be made thicker and colored, line and arrowheads alike', async () => {
+  await open()
+  flow().emits.edgeContextMenu({ edge: flow().findEdge('1')!, event: new MouseEvent('contextmenu') })
+  await flushPromises()
+  await choose('arrow', 'end')
+  await choose('width', 'thick')
+  await choose('color', 'blue')
+  await edgeDialog().get('form').trigger('submit')
+  await flushPromises()
+
+  const line = app.get('.vue-flow__edge-path').attributes('style')
+  expect(line).toContain('stroke: #3b82f6')
+  expect(line).toContain('stroke-width: 5')
+  expect(app.get('.diagram-arrow').attributes('style')).toContain('fill: #3b82f6')
+  await expect.poll(() => saved().edges[0].data).toEqual({ arrow: 'end', width: 'thick', color: 'blue' })
 })
 
 test('the context-menu key on a selected Edge opens its dialog', async () => {

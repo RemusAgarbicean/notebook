@@ -34,6 +34,7 @@ import { createRecord, getRecord, updateRecord, type Rec, type Titled } from '..
 import { align, childPosition, distribute, frameAround, parentsOf, within, type Alignment, type Box } from './arrange'
 import { clipOf, held, hold, pasted, type Clip } from './clipboard'
 import {
+  EDGE_COLORS,
   edgeData,
   edgeOptions,
   FRAME_TYPE,
@@ -326,9 +327,11 @@ const newEdge = (ends: { source: string; target: string }) => greyEdge({ ...ends
 // A connection let go over the empty canvas makes the Node it should end at.
 let connecting: { nodeId?: string; handleType?: string } | null = null
 onConnectStart((from) => (connecting = from))
-onConnect((connection) => {
+onConnect(({ source, target }) => {
+  // Vue Flow makes the Node with the source handle the source. The Edge should point the way it was drawn: from the Node the drag began at.
+  const drawnBackwards = connecting?.handleType === 'target'
   connecting = null
-  addEdges(newEdge(connection))
+  addEdges(newEdge(drawnBackwards ? { source: target, target: source } : { source, target }))
 })
 onConnectEnd((event) => {
   const from = connecting
@@ -336,7 +339,7 @@ onConnectEnd((event) => {
   const at = event && ('changedTouches' in event ? event.changedTouches[0] : event)
   if (!from?.nodeId || !at || !(at.target as Element).classList?.contains('vue-flow__pane')) return
   const id = newNode(spot(at))
-  addEdges(newEdge(from.handleType === 'target' ? { source: id, target: from.nodeId } : { source: from.nodeId, target: id }))
+  addEdges(newEdge({ source: from.nodeId, target: id }))
 })
 
 // Tab: a child of the selected Node, placed the way Tidy last ran (or the way the Node already points).
@@ -465,6 +468,8 @@ const EDGE_CHOICES = [
   { key: 'arrow', name: 'Arrowhead', options: { none: 'None', end: 'At the end', both: 'Both ends' } },
   { key: 'line', name: 'Line', options: { solid: 'Solid', dashed: 'Dashed' } },
   { key: 'path', name: 'Path', options: { curved: 'Curved', straight: 'Straight', step: 'Stepped' } },
+  { key: 'width', name: 'Thickness', options: { thin: 'Thin', medium: 'Medium', thick: 'Thick' } },
+  { key: 'color', name: 'Color', options: { grey: 'Grey', red: 'Red', orange: 'Orange', green: 'Green', blue: 'Blue', purple: 'Purple' } },
 ] as const
 
 function setFill(ids: string[], fill: FillName | null) {
@@ -691,8 +696,8 @@ async function capture(render: typeof toBlob | typeof toSvg): Promise<Blob | str
       backgroundColor: '#ffffff',
       pixelRatio: 2,
       skipFonts: true,
-      // Controls and minimap are panels.
-      filter: (el) => !el.classList?.contains('vue-flow__panel'),
+      // Controls and minimap are panels; connection and resize handles are for editing, not part of the picture.
+      filter: (el) => !['vue-flow__panel', 'vue-flow__handle', 'resize-handle'].some((c) => el.classList?.contains(c)),
     })
     if (!picture) throw new Error('The Diagram could not be drawn.')
     return picture
@@ -968,7 +973,11 @@ const tool =
         <span class="flex overflow-hidden rounded-md border">
           <label v-for="(text, value) in choice.options" :key="value" class="cursor-pointer">
             <input v-model="labelling[choice.key]" type="radio" class="peer sr-only" :name="`edge-${choice.key}`" :value="value" />
-            <span class="block px-2 py-1 peer-checked:bg-primary peer-checked:text-primary-foreground peer-focus-visible:underline">{{ text }}</span>
+            <span v-if="choice.key === 'color'" class="block px-1.5 py-1 peer-checked:bg-primary peer-focus-visible:underline" :title="text">
+              <span class="block size-3.5 rounded-full" :style="{ background: EDGE_COLORS[value as keyof typeof EDGE_COLORS] }" />
+              <span class="sr-only">{{ text }}</span>
+            </span>
+            <span v-else class="block px-2 py-1 peer-checked:bg-primary peer-checked:text-primary-foreground peer-focus-visible:underline">{{ text }}</span>
           </label>
         </span>
       </fieldset>
@@ -1115,7 +1124,7 @@ const tool =
   fill: var(--dg-text);
 }
 .diagram-canvas .vue-flow__edge.selected .vue-flow__edge-path {
-  stroke-width: 2.5 !important;
+  stroke-width: calc(var(--width, 1.5px) + 1px) !important;
 }
 /* Where the Tab key is: Vue Flow's theme removes the outline and offers nothing for custom Nodes or styled Edges. */
 .diagram-canvas:not(.exporting) .vue-flow__node:focus-visible .diagram-node {
