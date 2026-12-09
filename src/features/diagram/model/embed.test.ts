@@ -22,3 +22,11 @@ test('the iframe carries the page itself, escaped, sandboxed from the page aroun
   expect(iframe.getAttribute('sandbox')).toBe('allow-scripts')
   expect([iframe.width, iframe.height]).toEqual(['640', '360'])
 })
+
+test('a dark Diagram gets a dark page around it', () => {
+  const svg = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent('<svg width="1" height="1"></svg>')
+  expect(embedHtml('T', svg)).toContain('background: #fff;')
+  const dark = embedHtml('T', svg, 'dark')
+  expect(dark).toContain('background: #18181b;')
+  expect(dark).toContain('color-scheme: dark')
+})

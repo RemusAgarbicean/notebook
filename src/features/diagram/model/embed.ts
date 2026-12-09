@@ -3,9 +3,16 @@
 
 const escape = (s: string) => s.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`)
 
+// The page around the Diagram, in the theme the Diagram was drawn in.
+const CHROME = {
+  light: { bg: '#fff', line: '#d4d4d8', text: '#18181b', hover: '#f4f4f5' },
+  dark: { bg: '#18181b', line: '#3f3f46', text: '#fafafa', hover: '#27272a' },
+}
+
 /** `svg` is html-to-image's SVG data URL. */
-export function embedHtml(title: string, svg: string): string {
+export function embedHtml(title: string, svg: string, theme: keyof typeof CHROME = 'light'): string {
   const markup = decodeURIComponent(svg.slice(svg.indexOf(',') + 1))
+  const c = CHROME[theme]
   return `<!doctype html>
 <html lang="en">
 <head>
@@ -14,13 +21,13 @@ export function embedHtml(title: string, svg: string): string {
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:">
 <title>${escape(title)}</title>
 <style>
-html, body { margin: 0; height: 100%; overflow: hidden; background: #fff; font: 12px system-ui, sans-serif; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: ${c.bg}; color-scheme: ${theme}; font: 12px system-ui, sans-serif; }
 #stage { position: absolute; inset: 0; cursor: grab; touch-action: none; }
 #stage.dragging { cursor: grabbing; }
 #stage > svg { position: absolute; transform-origin: 0 0; }
 #tools { position: absolute; right: 8px; bottom: 8px; display: flex; gap: 4px; }
-#tools button { min-width: 28px; height: 28px; border: 1px solid #d4d4d8; border-radius: 6px; background: #fff; color: #18181b; cursor: pointer; }
-#tools button:hover { background: #f4f4f5; }
+#tools button { min-width: 28px; height: 28px; border: 1px solid ${c.line}; border-radius: 6px; background: ${c.bg}; color: ${c.text}; cursor: pointer; }
+#tools button:hover { background: ${c.hover}; }
 </style>
 </head>
 <body>

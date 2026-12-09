@@ -81,7 +81,8 @@ const PLACEHOLDER = '<p class="placeholder">Double-click to write</p>'
 .diagram-text.filled {
   background: var(--fill-light);
 }
-.dark .diagram-canvas:not(.exporting) .diagram-text.filled {
+.dark .diagram-canvas:not(.export-light) .diagram-text.filled,
+.diagram-canvas.export-dark .diagram-text.filled {
   background: var(--fill-dark);
 }
 /* Where the Text is, while it has no fill: shown on hover, on selection and while writing, never in a picture. */

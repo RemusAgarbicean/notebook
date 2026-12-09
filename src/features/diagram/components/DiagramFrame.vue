@@ -56,7 +56,8 @@ const MIN_SIZE = { width: 96, height: 64 }
   color: var(--dg-text);
   font-size: 0.75rem;
 }
-.dark .diagram-canvas:not(.exporting) .diagram-frame {
+.dark .diagram-canvas:not(.export-light) .diagram-frame,
+.diagram-canvas.export-dark .diagram-frame {
   background: color-mix(in srgb, var(--fill-dark, transparent) 30%, transparent);
 }
 .diagram-frame.border-dashed-line {

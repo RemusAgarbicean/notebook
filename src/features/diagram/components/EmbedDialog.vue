@@ -10,10 +10,19 @@ import { computed } from 'vue'
 import ConfirmDialog from '@/components/ui/ConfirmDialog.vue'
 import { copyText } from '@/lib/clipboard'
 import { iframeCode } from '@/features/diagram/model/embed'
+import type { ExportTheme } from '@/features/diagram/composables/useDiagramExport'
 
-// The Embed dialog: choose the iframe's size and copy the code that puts the Diagram, read-only, in another page.
-const props = defineProps<{ title: string; /** The page the iframe carries (embedHtml). */ page: string }>()
-const emit = defineEmits<{ copied: []; refused: []; cancel: [] }>()
+// The Embed dialog: choose the iframe's size and theme, and copy the code that puts the Diagram, read-only, in another page.
+const props = defineProps<{
+  title: string
+  /** The page the iframe carries (embedHtml). */
+  page: string
+  theme: ExportTheme
+  /** True while the page is drawn again in another theme. */
+  busy?: boolean
+}>()
+const emit = defineEmits<{ theme: [theme: ExportTheme]; copied: []; refused: []; cancel: [] }>()
+const THEMES: Record<ExportTheme, string> = { light: 'Light', dark: 'Dark' }
 
 const code = computed(() => iframeCode(props.title, props.page, size.value))
 // A refused clipboard leaves the dialog open, so the code can still be selected and copied by hand.
@@ -35,6 +44,23 @@ async function copy() {
         <input v-model.number="size.height" data-testid="embed-height" type="number" min="100" step="10" class="h-8 w-20 rounded-md border bg-background px-2" />
       </label>
       <span class="self-center text-muted-foreground">pixels</span>
+    </div>
+    <div role="group" aria-label="Theme" class="flex items-center gap-2">
+      Theme
+      <div class="flex gap-1">
+        <button
+          v-for="(name, t) in THEMES"
+          :key="t"
+          type="button"
+          :aria-pressed="theme === t"
+          :disabled="busy"
+          :title="`Draw the Diagram in its ${name.toLowerCase()} colors`"
+          class="h-8 rounded-md border px-3 hover:bg-accent disabled:opacity-50 aria-pressed:bg-primary aria-pressed:text-primary-foreground"
+          @click="theme !== t && emit('theme', t)"
+        >
+          {{ name }}
+        </button>
+      </div>
     </div>
     <textarea
       data-testid="embed-code"
