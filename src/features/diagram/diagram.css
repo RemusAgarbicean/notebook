@@ -34,7 +34,8 @@
   border: var(--node-line-width) var(--node-line-style) var(--node-line);
   border-radius: 0.375rem;
   background: var(--node-bg);
-  color: var(--dg-text);
+  /* A custom fill brings the text color that reads on it; see fillVars. */
+  color: var(--fill-text, var(--dg-text));
   font-size: 0.75rem;
   text-align: center;
 }

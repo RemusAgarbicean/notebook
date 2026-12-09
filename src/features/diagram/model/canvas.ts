@@ -1,6 +1,6 @@
 import { Position, type Edge, type Node, type ViewportTransform } from '@vue-flow/core'
 import type { StoredBorder } from './borders'
-import type { FillName } from './fills'
+import { isCustomColor, type CustomColor, type Fill } from './fills'
 import type { ShapeName } from './shapes'
 
 /**
@@ -10,7 +10,7 @@ import type { ShapeName } from './shapes'
  */
 export type NodeData = {
   label: string
-  fill?: FillName
+  fill?: Fill
   recordType?: string
   recordId?: number
   /** The border style; absent for a solid line. */
@@ -37,6 +37,8 @@ export const FRAME_TYPE = 'frame'
 export const EDGE_GREY = '#a1a1aa'
 /** The colors an Edge can take: shades that show on the light and the dark canvas alike. Named as the Node fills are. */
 export const EDGE_COLORS = { grey: EDGE_GREY, red: '#ef4444', orange: '#f97316', green: '#22c55e', blue: '#3b82f6', purple: '#a855f7' } as const
+/** The color an Edge is drawn in, from its `color` option. */
+export const edgeColor = (color: EdgeOptions['color']) => (isCustomColor(color) ? color : EDGE_COLORS[color])
 /** How thick an Edge's line is, in pixels. */
 export const EDGE_WIDTHS = { thin: 1.5, medium: 3, thick: 5 } as const
 
@@ -49,7 +51,8 @@ export type EdgeOptions = {
   line: 'solid' | 'dashed'
   path: 'curved' | 'straight' | 'step'
   width: keyof typeof EDGE_WIDTHS
-  color: keyof typeof EDGE_COLORS
+  /** A palette name, or a color of the user's own. */
+  color: keyof typeof EDGE_COLORS | CustomColor
 }
 /** What an Edge stores of its options: only what differs from no arrowhead, a solid, thin, grey line and a curved path. */
 export type EdgeData = {
@@ -71,7 +74,7 @@ export function edgeOptions(data: unknown): EdgeOptions {
     line: dash === true ? 'dashed' : 'solid',
     path: path === 'straight' || path === 'step' ? path : 'curved',
     width: known(EDGE_WIDTHS, width, 'thin'),
-    color: known(EDGE_COLORS, color, 'grey'),
+    color: isCustomColor(color) ? color : known(EDGE_COLORS, color, 'grey'),
   }
 }
 

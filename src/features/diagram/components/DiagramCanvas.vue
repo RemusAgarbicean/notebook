@@ -57,7 +57,7 @@ import DiagramNode from './DiagramNode.vue'
 import BorderPicker from './BorderPicker.vue'
 import { storedBorder, type BorderName } from '@/features/diagram/model/borders'
 import FillPicker from './FillPicker.vue'
-import type { FillName } from '@/features/diagram/model/fills'
+import type { Fill } from '@/features/diagram/model/fills'
 import { fullScreen } from '@/features/diagram/composables/full-screen'
 import { editRequest, gestures } from '@/features/diagram/composables/interaction'
 import { linkOf, unlinked, withLiveTitles, withoutDeadLinks } from '@/features/diagram/model/links'
@@ -463,7 +463,7 @@ function saveLabel({ text, ...options }: EdgeDraft) {
   edge.label = text.trim() || undefined
   edge.data = edgeData(options)
 }
-function setFill(ids: string[], fill: FillName | null) {
+function setFill(ids: string[], fill: Fill | null) {
   // An undefined fill is left out of the saved JSON.
   for (const id of ids) updateNodeData(id, { fill: fill ?? undefined })
 }
@@ -677,7 +677,7 @@ const tool =
         <RecordPicker data-testid="add-record" class="ml-1 w-28" label="Add Record" title="Add Record: a Node linked to a Record" @pick="addRecord" />
       </div>
       <div role="group" aria-label="Selected Nodes" :class="group">
-        <FillPicker class="px-1" :disabled="!getSelectedNodes.length" @pick="setFill(selectedIds(), $event)" />
+        <FillPicker class="px-1" :disabled="!getSelectedNodes.length" :current="getSelectedNodes[0]?.data.fill" @pick="setFill(selectedIds(), $event)" />
         <BorderPicker class="px-1" :disabled="!getSelectedNodes.length" @pick="setBorder(selectedIds(), $event)" />
         <ShapePicker :disabled="!getSelectedNodes.length" @pick="setShape(selectedIds(), $event)" />
         <!-- click.stop: the click that opens the menu must not close it the way one elsewhere does. -->
@@ -795,7 +795,7 @@ const tool =
       @keydown="onMenuKey"
     >
       <span class="text-xs text-muted-foreground">Fill</span>
-      <FillPicker @pick="setFill(menu.ids, $event)" />
+      <FillPicker :current="findNode(menu.ids[0])?.data.fill" @pick="setFill(menu.ids, $event)" />
       <span class="text-xs text-muted-foreground">Border</span>
       <BorderPicker @pick="setBorder(menu.ids, $event)" />
       <template v-if="menuHasNodes()">

@@ -90,6 +90,22 @@ test('the Undo and Redo buttons do the same, and a fill is one step', async () =
   expect(flow().findNode('1')!.data.fill).toBe('green')
 })
 
+test('any color can fill Nodes, from the color picker, which starts from the fill they have', async () => {
+  await open()
+  await select('1', '2')
+  await app.get('[aria-label="Fill green"]').trigger('click')
+  const picker = app.get<HTMLInputElement>('[data-testid="fill-custom"]')
+  expect(picker.element.value).toBe('#bbf7d0')
+
+  await picker.setValue('#1d4ed8')
+  await flushPromises()
+
+  expect(flow().nodes.value.map((n) => n.data.fill)).toEqual(['#1d4ed8', '#1d4ed8'])
+  // Light text on a dark color of the user's own, in either theme.
+  expect(app.get('[data-testid="diagram-node"]').attributes('style')).toContain('--fill-text: #fafafa')
+  await expect.poll(() => saved().nodes.map((n) => n.data!.fill)).toEqual(['#1d4ed8', '#1d4ed8'])
+})
+
 test('a border style is set from the toolbar and the Node menu, saved, and undone in one step', async () => {
   await open()
   await select('1', '2')
@@ -454,6 +470,22 @@ test('an Edge can be made thicker and colored, line and arrowheads alike', async
   expect(line).toContain('stroke-width: 5')
   expect(app.get('.diagram-arrow').attributes('style')).toContain('fill: #3b82f6')
   await expect.poll(() => saved().edges[0].data).toEqual({ arrow: 'end', width: 'thick', color: 'blue' })
+})
+
+test('an Edge can take any color from the color picker, which starts from the color it has', async () => {
+  await open()
+  flow().emits.edgeContextMenu({ edge: flow().findEdge('1')!, event: new MouseEvent('contextmenu') })
+  await flushPromises()
+  const picker = edgeDialog().get<HTMLInputElement>('[data-testid="edge-color-custom"]')
+  expect(picker.element.value).toBe('#a1a1aa')
+
+  await picker.setValue('#0f766e')
+  expect(edgeDialog().find<HTMLInputElement>('input[name="edge-color"]:checked').exists()).toBe(false)
+  await edgeDialog().get('form').trigger('submit')
+  await flushPromises()
+
+  expect(app.get('.vue-flow__edge-path').attributes('style')).toContain('stroke: #0f766e')
+  await expect.poll(() => saved().edges[0].data).toEqual({ color: '#0f766e' })
 })
 
 test('the context-menu key on a selected Edge opens its dialog', async () => {

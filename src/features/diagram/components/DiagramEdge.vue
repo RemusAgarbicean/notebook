@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { BaseEdge, getBezierPath, getSmoothStepPath, getStraightPath, useVueFlow, type GraphNode, type Position } from '@vue-flow/core'
 import { computed } from 'vue'
-import { arrowHead, arrowLength, EDGE_COLORS, EDGE_WIDTHS, edgeEnd, edgeOptions, INTO_SIDE, keepRight } from '@/features/diagram/model/canvas'
+import { arrowHead, arrowLength, edgeColor, EDGE_WIDTHS, edgeEnd, edgeOptions, INTO_SIDE, keepRight } from '@/features/diagram/model/canvas'
 
 // Vue Flow's Edge, except that each end picks the side of its Node that faces the other one,
 // and that the path, the dashes, the thickness, the color and the arrowheads follow the Edge's options.
@@ -19,7 +19,7 @@ const props = defineProps<{
 
 const options = computed(() => edgeOptions(props.data))
 const width = computed(() => EDGE_WIDTHS[options.value.width])
-const color = computed(() => EDGE_COLORS[options.value.color])
+const color = computed(() => edgeColor(options.value.color))
 // Inline, as the default grey is: html-to-image loses what CSS gives SVG. `--width` lets the selected look build on it.
 const lineStyle = computed(() => ({
   stroke: color.value,

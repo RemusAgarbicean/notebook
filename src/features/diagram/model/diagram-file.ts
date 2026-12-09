@@ -4,7 +4,7 @@ import { frameAround, type Box } from './arrange'
 import { BORDER_NAMES, storedBorder, type BorderName } from './borders'
 import { EDGE_COLORS, EDGE_WIDTHS, edgeData, FRAME_TYPE, NODE_TYPE, serialiseCanvas, viewportFor, type EdgeOptions, type NodeData } from './canvas'
 import { FRAME_SIZE } from '@/features/diagram/components/DiagramFrame.vue'
-import { FILL_NAMES, type FillName } from './fills'
+import { FILL_NAMES, isCustomColor, type CustomColor } from './fills'
 import { tidy, type Direction } from './layout'
 import { SHAPE_NAMES, shapeLayout, shapeOf, type ShapeName } from './shapes'
 
@@ -71,6 +71,12 @@ export function readDiagramFile(text: string, find: FindRecord): ImportedDiagram
     if (typeof v !== 'string' || !names.includes(v as T)) return void fail(at, `should be one of ${list(names)}`)
     return v as T
   }
+  // A palette name, or any color as #rrggbb.
+  const color = <T extends string>(at: string, v: unknown, names: readonly T[]): T | CustomColor | undefined => {
+    if (v === undefined || isCustomColor(v)) return v
+    if (typeof v !== 'string' || !names.includes(v as T)) return void fail(at, `should be one of ${list(names)}, or a color as "#rrggbb"`)
+    return v as T
+  }
   const array = (at: string, v: unknown): unknown[] => {
     if (v === undefined) return []
     if (!Array.isArray(v)) return fail(at, 'should be a list'), []
@@ -107,7 +113,7 @@ export function readDiagramFile(text: string, find: FindRecord): ImportedDiagram
     const id = claim(`${at}.id`, n.id, false)
     let label = str(`${at}.label`, n.label)
     const shape = oneOf<ShapeName>(`${at}.shape`, n.shape, SHAPE_NAMES)
-    const fill = oneOf<FillName>(`${at}.fill`, n.fill, FILL_NAMES)
+    const fill = color(`${at}.fill`, n.fill, FILL_NAMES)
     const border = oneOf<BorderName>(`${at}.border`, n.border, BORDER_NAMES)
     const data: Obj = {}
     if (n.link !== undefined) {
@@ -134,7 +140,7 @@ export function readDiagramFile(text: string, find: FindRecord): ImportedDiagram
     if (!f) return
     const id = claim(`${at}.id`, f.id, true)
     const label = str(`${at}.label`, f.label) ?? ''
-    const fill = oneOf<FillName>(`${at}.fill`, f.fill, FILL_NAMES)
+    const fill = color(`${at}.fill`, f.fill, FILL_NAMES)
     const border = oneOf<BorderName>(`${at}.border`, f.border, BORDER_NAMES)
     const contains = array(`${at}.contains`, f.contains).flatMap((c, j) => str(`${at}.contains[${j}]`, c, { required: true }) ?? [])
     if (id !== undefined) frames.push({ id, data: { label, fill, border: border && storedBorder(border) }, box: place(at, f), contains })
@@ -172,7 +178,7 @@ export function readDiagramFile(text: string, find: FindRecord): ImportedDiagram
       line: oneOf(`${at}.line`, e.line, LINES) ?? 'solid',
       path: oneOf(`${at}.path`, e.path, PATHS) ?? 'curved',
       width: oneOf(`${at}.width`, e.width, Object.keys(EDGE_WIDTHS) as EdgeOptions['width'][]) ?? 'thin',
-      color: oneOf(`${at}.color`, e.color, Object.keys(EDGE_COLORS) as EdgeOptions['color'][]) ?? 'grey',
+      color: color(`${at}.color`, e.color, Object.keys(EDGE_COLORS) as (keyof typeof EDGE_COLORS)[]) ?? 'grey',
     }
     if (source && target) edges.push({ source, target, ...(label?.trim() && { label: label.trim() }), data: edgeData(options) })
   })
