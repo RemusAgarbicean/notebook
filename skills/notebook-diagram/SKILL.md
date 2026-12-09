@@ -63,6 +63,7 @@ No other fields are allowed, here or in any object below. A misspelled field is 
 | `shape` | no | a shape name from the list below; `"rectangle"` by default |
 | `fill` | no | `"grey"`, `"red"`, `"orange"`, `"green"`, `"blue"` or `"purple"`, or any color as `"#rrggbb"`; no fill by default. The palette fills switch shade with the light and dark theme; a `"#rrggbb"` fill stays as given, with black or white text, whichever reads better. Prefer the palette unless the user names a color (a brand color, say). |
 | `border` | no | `"solid"` (default), `"dashed"`, `"dotted"` or `"none"` |
+| `borderWidth` | no | `"thin"` (default), `"medium"` or `"thick"` |
 | `link` | no | `{ "type": "<record type>", "title": "<exact title>" }`: links the Node to a Record already in the Notebook, see below |
 | `width`, `height` | no | size in pixels; leave out to fit the text |
 | `x`, `y` | no | top-left corner in pixels; see Positions |
@@ -98,7 +99,7 @@ A Frame is a titled box drawn behind a group of Nodes: a phase, a team, a system
 |---|---|---|
 | `id` | yes | unique among all Nodes, Frames and Texts |
 | `label` | no | the title shown at its top |
-| `fill`, `border` | no | as for Nodes |
+| `fill`, `border`, `borderWidth` | no | as for Nodes |
 | `contains` | no | ids of the Nodes inside it. A Node is in at most one Frame; Frames can't contain Frames. |
 | `x`, `y`, `width`, `height` | no | see Positions |
 

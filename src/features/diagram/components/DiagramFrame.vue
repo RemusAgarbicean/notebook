@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, useTemplateRef } from 'vue'
-import { borderClass } from '@/features/diagram/model/borders'
+import { borderClass, borderPx } from '@/features/diagram/model/borders'
 import type { NodeData } from '@/features/diagram/model/canvas'
 import { fillVars } from '@/features/diagram/model/fills'
 import { useLabelEdit } from '@/features/diagram/composables/label-edit'
@@ -25,7 +25,7 @@ const MIN_SIZE = { width: 96, height: 64 }
 </script>
 
 <template>
-  <div ref="root" data-testid="diagram-frame" class="diagram-frame" :class="[borderClass(data.border), { filled: data.fill }]" :style="[fillVars(data.fill), size]">
+  <div ref="root" data-testid="diagram-frame" class="diagram-frame" :class="[borderClass(data.border), { filled: data.fill }]" :style="[fillVars(data.fill), size, { borderWidth: `${borderPx(data.borderWidth)}px` }]">
     <div data-edit class="diagram-frame-title" @dblclick="edit()">
       <input
         v-if="editing"
