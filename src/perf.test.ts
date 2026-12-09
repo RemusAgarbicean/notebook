@@ -3,14 +3,14 @@
 import type { Database } from 'sql.js'
 import { beforeEach, expect, test } from 'vitest'
 import { computed } from 'vue'
-import { matchColumns, parseTable, runImport } from './bulk-import'
-import { globalSearch } from './global-search'
-import { mentionedIn } from './mentions'
-import { migrate } from './migrations'
-import { db } from './notebook'
-import { RECORD_TYPES } from './record-types'
-import { createRecord, getRecord, incompleteRecords, listRecords, listTags, recordCounts, recordTitles, transaction, updateRecord } from './records'
-import { loadSqlite } from './sqlite'
+import { matchColumns, parseTable, runImport } from '@/features/records/bulk-import'
+import { globalSearch } from '@/app/global-search'
+import { mentionedIn } from '@/features/editor/mentions'
+import { migrate } from '@/core/migrations'
+import { db } from '@/core/notebook'
+import { RECORD_TYPES } from '@/core/record-types'
+import { createRecord, getRecord, incompleteRecords, listRecords, listTags, recordCounts, recordTitles, transaction, updateRecord } from '@/core/records'
+import { loadSqlite } from '@/core/sqlite'
 
 const PER_TYPE = 300 // 3,600 Records
 const RECORDS = RECORD_TYPES.length * PER_TYPE

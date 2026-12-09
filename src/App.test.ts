@@ -1,10 +1,10 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { beforeEach, expect, test } from 'vitest'
 import App from './App.vue'
-import { db, markDirty, saveNow } from './notebook'
-import { shortcut } from './platform'
-import type { NotebookFolder, NotebookStorage } from './storage'
-import { memoryFolder, memoryStorage } from './storage-memory'
+import { db, markDirty, saveNow } from '@/core/notebook'
+import { shortcut } from '@/lib/platform'
+import type { NotebookFolder, NotebookStorage } from '@/core/storage'
+import { memoryFolder, memoryStorage } from '@/core/storage-memory'
 
 beforeEach(() => (db.value = null))
 

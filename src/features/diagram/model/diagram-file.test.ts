@@ -1,0 +1,134 @@
+import { readFileSync } from 'node:fs'
+import { expect, test } from 'vitest'
+import { RECORD_TYPES } from '@/core/record-types'
+import { BORDER_NAMES } from './borders'
+import { FILL_NAMES } from './fills'
+import { SHAPE_NAMES } from './shapes'
+import { EDGE_COLORS, EDGE_WIDTHS, edgeOptions, parseCanvas } from './canvas'
+import { guessSize, readDiagramFile, type FindRecord, type ImportedDiagram } from './diagram-file'
+import { parentsOf } from './arrange'
+
+const none: FindRecord = () => undefined
+const file = (more: object) => JSON.stringify({ format: 'notebook-diagram', version: 1, title: 'S2P overview', ...more })
+const read = (more: object, find = none) => readDiagramFile(file(more), find)
+const ok = (more: object, find = none) => {
+  const result = read(more, find)
+  if ('errors' in result) throw new Error(result.errors.join('\n'))
+  return result as ImportedDiagram
+}
+const errors = (more: object) => (read(more) as { errors: string[] }).errors
+
+test('a laid-out file keeps every look: shapes, fills, borders, sizes, Frames, Edge options and snap', () => {
+  const imported = ok({
+    notes: 'From the **workshop**',
+    snap: true,
+    nodes: [
+      { id: 'po', label: 'PO approved?', shape: 'diamond', fill: 'orange', border: 'dashed', x: 0, y: 0, width: 180, height: 84 },
+      { id: 'pay', label: 'Pay', x: 300, y: 0 },
+    ],
+    frames: [{ id: 'f', label: 'Procure', fill: 'purple', border: 'dotted', x: -20, y: -40, width: 600, height: 200 }],
+    edges: [{ from: 'po', to: 'pay', label: 'yes', arrow: 'both', line: 'dashed', path: 'step', width: 'thick', color: 'blue' }],
+  })
+  expect(imported).toMatchObject({ title: 'S2P overview', notes: 'From the **workshop**', counts: { nodes: 2, frames: 1, edges: 1 }, unlinked: [] })
+
+  const canvas = parseCanvas(imported.canvas)
+  expect(canvas.snap).toBe(true)
+  expect(canvas.nodes.map((n) => [n.type, n.position, n.data])).toEqual([
+    ['node', { x: 0, y: 0 }, { label: 'PO approved?', fill: 'orange', border: 'dashed', shape: 'diamond', width: 180, height: 84 }],
+    ['node', { x: 300, y: 0 }, { label: 'Pay' }],
+    ['frame', { x: -20, y: -40 }, { label: 'Procure', fill: 'purple', border: 'dotted', width: 600, height: 200 }],
+  ])
+  expect(canvas.edges[0]).toMatchObject({ source: '1', target: '2', label: 'yes' })
+  expect(edgeOptions(canvas.edges[0].data)).toEqual({ arrow: 'both', line: 'dashed', path: 'step', width: 'thick', color: 'blue' })
+})
+
+test('an Edge says nothing of its look: it points at its end, thin, grey, solid and curved, as one drawn now', () => {
+  const canvas = parseCanvas(ok({ nodes: [{ id: 'a', label: 'A' }, { id: 'b', label: 'B' }], edges: [{ from: 'a', to: 'b' }] }).canvas)
+  expect(canvas.edges[0].data).toEqual({ arrow: 'end' })
+})
+
+test('without positions, the import lays everything out, with each Frame around the Nodes it contains', () => {
+  const canvas = parseCanvas(
+    ok({
+      layout: 'TB',
+      nodes: ['a', 'b', 'c', 'd'].map((id) => ({ id, label: `Step ${id}` })),
+      frames: [{ id: 'f', label: 'First two', contains: ['a', 'b'] }],
+      edges: [{ from: 'a', to: 'b' }, { from: 'b', to: 'c' }, { from: 'c', to: 'd' }],
+    }).canvas,
+  )
+  const boxes = canvas.nodes.map((n) => ({ id: n.id, ...n.position, width: n.data!.width ?? 80, height: n.data!.height ?? 34, frame: n.type === 'frame' }))
+  expect(parentsOf(boxes)).toEqual({ 1: '5', 2: '5' })
+  // Top to bottom: each step lower than the one before.
+  const ys = canvas.nodes.slice(0, 4).map((n) => n.position.y)
+  expect([...ys].sort((p, q) => p - q)).toEqual(ys)
+})
+
+test('a link names a Record by type and title; one the Notebook lacks leaves the Node as text, and says so', () => {
+  const find: FindRecord = (type, title) => (type === 'system' && title === 'SAP Ariba' ? 7 : undefined)
+  const imported = ok(
+    {
+      nodes: [
+        { id: 'a', link: { type: 'system', title: 'SAP Ariba' } },
+        { id: 'b', label: 'Coupa', link: { type: 'system', title: 'Coupa' } },
+      ],
+    },
+    find,
+  )
+  expect(parseCanvas(imported.canvas).nodes.map((n) => n.data)).toEqual([
+    { label: 'SAP Ariba', recordType: 'system', recordId: 7 },
+    { label: 'Coupa' },
+  ])
+  expect(imported.unlinked).toEqual(['Coupa'])
+})
+
+test('every mistake is reported at once, each with where it is', () => {
+  expect(
+    errors({
+      format: 'mermaid',
+      nodes: [{ id: 'a', label: 'A', shape: 'hexagonal', colour: 'red' }, { id: 'a', label: 'Again' }, { id: 'c' }],
+      frames: [{ id: 'f', contains: ['zz'] }],
+      edges: [{ from: 'a', to: 'f', arrow: 'start' }],
+    }),
+  ).toEqual([
+    'format: should be "notebook-diagram"',
+    'nodes[0].colour: isn\'t a field here. Fields: "id", "label", "shape", "fill", "border", "link", "x", "y", "width", "height"',
+    expect.stringMatching(/^nodes\[0\]\.shape: should be one of "rectangle", /),
+    'nodes[1].id: "a" is already the id of another Node or Frame',
+    'nodes[2].label: is required, unless the Node has a link',
+    'frames[0].contains[0]: "zz" isn\'t the id of a Node',
+    'edges[0].to: "f" is a Frame; Edges join Nodes',
+    'edges[0].arrow: should be one of "none", "end", "both"',
+  ])
+})
+
+test('positions are all or nothing, and text that is not JSON says so', () => {
+  expect(errors({ nodes: [{ id: 'a', label: 'A', x: 0, y: 0 }, { id: 'b', label: 'B' }] })).toEqual([
+    'Positions: give x and y to every Node and Frame, or to none of them and let the import lay them out',
+  ])
+  expect((readDiagramFile('{ nodes: ', none) as { errors: string[] }).errors[0]).toMatch(/^This isn't JSON: /)
+  expect(errors({ title: ' ' })).toEqual(["title: can't be empty"])
+})
+
+// Tests run from the repository's root.
+const skill = (name: string) => readFileSync(`skills/notebook-diagram/${name}`, 'utf8')
+
+test('the example in the agent skill imports cleanly, laid out with no two Nodes on top of each other', () => {
+  const imported = readDiagramFile(skill('example.json'), none) as ImportedDiagram
+  expect(imported).not.toHaveProperty('errors')
+  const nodes = parseCanvas(imported.canvas).nodes.filter((n) => n.type === 'node')
+  // As guessed for the layout: the real sizes are only known once drawn.
+  const sizes = Object.fromEntries(nodes.map((n) => [n.id, guessSize(n.data!, {})]))
+  const overlaps = nodes.flatMap((a, i) =>
+    nodes.slice(i + 1).filter((b) => {
+      const [p, q] = [{ ...a.position, ...sizes[a.id] }, { ...b.position, ...sizes[b.id] }]
+      return p.x < q.x + q.width && q.x < p.x + p.width && p.y < q.y + q.height && q.y < p.y + p.height
+    }),
+  )
+  expect(overlaps).toEqual([])
+})
+
+test('the agent skill names every shape, fill, border, Edge option and Record type the import takes', () => {
+  const page = skill('SKILL.md')
+  const names = [...SHAPE_NAMES, ...FILL_NAMES, ...BORDER_NAMES, ...Object.keys(EDGE_WIDTHS), ...Object.keys(EDGE_COLORS), ...RECORD_TYPES.map((t) => t.type)]
+  expect(names.filter((n) => !page.includes(`\`${n}\``) && !page.includes(`"${n}"`))).toEqual([])
+})
