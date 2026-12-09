@@ -3,11 +3,11 @@
 // Notebook takes seconds; the schema comes from the app's migrations.
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { expect, test } from 'vitest'
-import { NODE_TYPE, serialiseCanvas } from '../../src/diagram/canvas'
-import { MIGRATIONS, migrate, schemaVersion } from '../../src/migrations'
-import { RECORD_TYPES, type RecordType } from '../../src/record-types'
-import { LABEL } from '../../src/relation-slots'
-import { loadSqlite } from '../../src/sqlite'
+import { NODE_TYPE, serialiseCanvas } from '../../src/features/diagram/model/canvas'
+import { MIGRATIONS, migrate, schemaVersion } from '../../src/core/migrations'
+import { RECORD_TYPES, type RecordType } from '../../src/core/record-types'
+import { LABEL } from '../../src/core/relation-slots'
+import { loadSqlite } from '../../src/core/sqlite'
 
 // A seeded random source, so every run builds the same Notebook.
 function random(seed: number) {

@@ -1,0 +1,138 @@
+/* Own variables rather than the theme tokens, so the PNG export can be light in dark mode. */
+.diagram-canvas {
+  --dg-bg: #ffffff;
+  --dg-node: #ffffff;
+  --dg-text: #18181b;
+  --dg-border: #a1a1aa;
+  /* The theme's primary, the one accent color. */
+  --dg-link: #18181b;
+}
+.dark .diagram-canvas:not(.exporting) {
+  --dg-bg: #18181b;
+  --dg-node: #27272a;
+  --dg-text: #fafafa;
+  --dg-border: #71717a;
+  --dg-link: #e4e4e7;
+}
+.diagram-canvas .vue-flow {
+  background: var(--dg-bg);
+}
+.diagram-node {
+  --node-bg: var(--fill-light, var(--dg-node));
+  --node-line: var(--dg-border);
+  --node-line-width: 1px;
+  --node-line-style: solid;
+  --node-dash: none;
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 4rem;
+  max-width: 14rem;
+  padding: 0.5rem 0.75rem;
+  border: var(--node-line-width) var(--node-line-style) var(--node-line);
+  border-radius: 0.375rem;
+  background: var(--node-bg);
+  color: var(--dg-text);
+  font-size: 0.75rem;
+  text-align: center;
+}
+.diagram-node.linked {
+  --node-line: var(--dg-link);
+  --node-line-width: 2px;
+}
+.dark .diagram-canvas:not(.exporting) .diagram-node {
+  --node-bg: var(--fill-dark, var(--dg-node));
+}
+.node-text {
+  min-width: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.node-text-input {
+  width: 100%;
+  min-width: 6rem;
+  resize: none;
+  text-align: inherit;
+  field-sizing: content;
+}
+/* The box shapes. The rectangle is the Node as it is above. */
+.diagram-node.pill {
+  padding-inline: 1rem;
+  border-radius: 9999px;
+}
+.diagram-node.rounded {
+  border-radius: 0.75rem;
+}
+.diagram-node.note {
+  --node-bg: var(--fill-light, transparent);
+  justify-content: flex-start;
+  text-align: left;
+}
+.dark .diagram-canvas:not(.exporting) .diagram-node.note {
+  --node-bg: var(--fill-dark, transparent);
+}
+.diagram-node.note:not(.linked) {
+  border-color: transparent;
+}
+/* The other shapes are drawn in SVG: see DiagramNode. */
+/* A chosen border style; on a text note it brings back the border the note otherwise hides. */
+.diagram-node.border-dashed-line {
+  --node-line-style: dashed;
+  --node-dash: 6 4;
+}
+.diagram-node.border-dotted-line {
+  --node-line-style: dotted;
+  --node-dash: 1.5 3;
+}
+.diagram-node.note.border-dashed-line,
+.diagram-node.note.border-dotted-line {
+  border-color: var(--node-line);
+}
+.diagram-node.border-none-line {
+  --node-line: transparent;
+}
+.diagram-node.shaped.border-none-line .shape-line,
+.diagram-node.shaped.border-none-line .shape-fill {
+  stroke: none;
+}
+.diagram-canvas:not(.exporting) .vue-flow__node.selected .diagram-node {
+  box-shadow: 0 0 0 2px var(--ring);
+}
+.diagram-canvas .vue-flow__edge-textbg {
+  fill: var(--dg-bg);
+}
+.diagram-canvas .vue-flow__edge-text {
+  fill: var(--dg-text);
+}
+.diagram-canvas .vue-flow__edge.selected .vue-flow__edge-path {
+  stroke-width: calc(var(--width, 1.5px) + 1px) !important;
+}
+/* Where the Tab key is: Vue Flow's theme removes the outline and offers nothing for custom Nodes or styled Edges. */
+.diagram-canvas:not(.exporting) .vue-flow__node:focus-visible .diagram-node {
+  outline: 2px solid var(--ring);
+  outline-offset: 3px;
+}
+.diagram-canvas:not(.exporting) .vue-flow__edge:focus-visible {
+  outline: none;
+}
+.diagram-canvas:not(.exporting) .vue-flow__edge:focus-visible .vue-flow__edge-path {
+  stroke: var(--dg-text) !important;
+  stroke-dasharray: 5 3;
+}
+.dark .diagram-canvas .vue-flow__controls-button,
+.dark .diagram-canvas .vue-flow__minimap {
+  background: #27272a;
+  border-color: #3f3f46;
+  fill: #fafafa;
+}
+.dark .diagram-canvas .vue-flow__minimap-mask {
+  fill: rgb(9 9 11 / 0.6);
+}
+.dark .diagram-canvas .vue-flow__minimap-node {
+  fill: #71717a;
+}
+.dark .diagram-canvas .vue-flow__controls-button:hover {
+  background: #3f3f46;
+}

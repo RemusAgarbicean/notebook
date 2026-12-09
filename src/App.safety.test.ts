@@ -1,10 +1,10 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import App from './App.vue'
-import { closeNotebook, db, markDirty, saveNow } from './notebook'
-import { loadSqlite } from './sqlite'
-import type { NotebookStorage } from './storage'
-import { memoryFolder, memoryStorage } from './storage-memory'
+import { closeNotebook, db, markDirty, saveNow } from '@/core/notebook'
+import { loadSqlite } from '@/core/sqlite'
+import type { NotebookStorage } from '@/core/storage'
+import { memoryFolder, memoryStorage } from '@/core/storage-memory'
 
 // The tab lock only exists where tabs can share a folder: a browser with the folder picker.
 vi.hoisted(() => (window.showDirectoryPicker = async () => new FileSystemDirectoryHandle()))
