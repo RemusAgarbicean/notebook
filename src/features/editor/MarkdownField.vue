@@ -2,19 +2,8 @@
 import { nextTick, ref, useTemplateRef, watch } from 'vue'
 import { formatSize } from '@/core/backups'
 import { copyText } from '@/lib/clipboard'
-import {
-  applyEdit,
-  continueList,
-  indentLines,
-  insertLink,
-  insertText,
-  pasteLink,
-  pasteTable,
-  startMention,
-  toggleLines,
-  toggleWrap,
-  type Edit,
-} from './editing'
+import { applyEdit, insertText, pasteLink, pasteTable, type Edit } from './editing'
+import { FORMAT, formatKey } from './format'
 import FormatBar, { type FormatAction } from './FormatBar.vue'
 import { prepareImage } from './image-file'
 import { vImages } from './image-view'
@@ -24,7 +13,7 @@ import { addImage, altFor, imageMarkdown, pastedImages } from './images'
 import { renderMarkdown, toggleTask } from './markdown'
 import MentionList from './MentionList.vue'
 import { openMention } from './mentions'
-import { isMac, shortcut } from '@/lib/platform'
+import { shortcut } from '@/lib/platform'
 import { untouched } from '@/app/templates'
 import type { RecordRef } from '@/core/records'
 
@@ -66,33 +55,12 @@ function edit(change: (e: Edit) => Edit | null) {
   return !!next
 }
 
-// What each button of the formatting bar does; three of them have a key too.
-const FORMAT: Record<Exclude<FormatAction, 'image'>, (e: Edit) => Edit> = {
-  bold: (s) => toggleWrap(s, '**'),
-  italic: (s) => toggleWrap(s, '*'),
-  code: (s) => toggleWrap(s, '`'),
-  link: insertLink,
-  heading: (s) => toggleLines(s, 'heading'),
-  bullet: (s) => toggleLines(s, 'bullet'),
-  number: (s) => toggleLines(s, 'number'),
-  task: (s) => toggleLines(s, 'task'),
-  // The `[[` arrives as typing does, which opens the Mention list.
-  mention: startMention,
-}
-const KEYS: Record<string, Exclude<FormatAction, 'image'>> = { b: 'bold', i: 'italic', e: 'code' }
-// ⌘ on a Mac, where Ctrl+B and Ctrl+E already move the caret; Ctrl everywhere else.
-const withMod = (e: KeyboardEvent) => (isMac() ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey) && !e.altKey
-
-/** The editing keys. False leaves the key to the browser: Tab outside a list still moves the focus. */
+/** The editing keys; Esc goes back to the rendered view. */
 function editorKey(e: KeyboardEvent): boolean {
-  if (e.isComposing) return false
-  const key = e.key.toLowerCase()
-  if (withMod(e)) return !e.shiftKey && key in KEYS && edit(FORMAT[KEYS[key]])
-  if (e.ctrlKey || e.metaKey || e.altKey) return false
-  if (e.key === 'Enter') return !e.shiftKey && edit(continueList)
-  if (e.key === 'Tab') return edit((s) => indentLines(s, e.shiftKey))
-  if (e.key === 'Escape') toggle()
-  return e.key === 'Escape'
+  if (formatKey(e, edit)) return true
+  if (e.key !== 'Escape' || e.isComposing || e.ctrlKey || e.metaKey || e.altKey) return false
+  toggle()
+  return true
 }
 
 // Ticking a task item in the rendered view rewrites its line and saves, without entering edit mode.

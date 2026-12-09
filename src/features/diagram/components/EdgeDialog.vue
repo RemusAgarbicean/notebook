@@ -8,7 +8,7 @@ import { isCustomColor, type CustomColor } from '@/features/diagram/model/fills'
 // The Edge dialog: an Edge's label and how it is drawn. Works on a copy; Save hands it back.
 export type EdgeDraft = { text: string } & EdgeOptions
 const props = defineProps<{ edge: EdgeDraft }>()
-const emit = defineEmits<{ save: [draft: EdgeDraft]; cancel: [] }>()
+const emit = defineEmits<{ save: [draft: EdgeDraft]; delete: []; cancel: [] }>()
 
 const draft = reactive({ ...props.edge })
 
@@ -24,7 +24,7 @@ const swatch = (value: string) => ({ background: EDGE_COLORS[value as keyof type
 </script>
 
 <template>
-  <ConfirmDialog data-testid="edge-label-dialog" title="Edge" confirm-label="Save" @confirm="emit('save', { ...draft })" @cancel="emit('cancel')">
+  <ConfirmDialog data-testid="edge-label-dialog" title="Edge" confirm-label="Save" alternative-label="Delete" @confirm="emit('save', { ...draft })" @alternative="emit('delete')" @cancel="emit('cancel')">
     <input v-model="draft.text" data-testid="edge-label-input" aria-label="Edge label" placeholder="No label" class="h-8 w-full rounded-md border bg-background px-2" />
     <fieldset v-for="choice in CHOICES" :key="choice.key" class="flex items-center gap-2 text-xs">
       <legend class="float-left w-20 text-muted-foreground">{{ choice.name }}</legend>

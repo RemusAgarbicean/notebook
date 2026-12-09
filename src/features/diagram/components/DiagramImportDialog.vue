@@ -84,7 +84,7 @@ function save() {
     <div v-else-if="read" data-testid="diagram-import-summary" class="flex flex-col gap-1">
       <p>
         <span class="font-medium">{{ read.title }}</span>:
-        {{ plural(read.counts.nodes, 'Node') }}, {{ plural(read.counts.edges, 'Edge') }}, {{ plural(read.counts.frames, 'Frame') }}
+        {{ plural(read.counts.nodes, 'Node') }}, {{ plural(read.counts.edges, 'Edge') }}, {{ plural(read.counts.frames, 'Frame') }}<template v-if="read.counts.texts">, {{ plural(read.counts.texts, 'Text') }}</template>
       </p>
       <p v-if="read.unlinked.length" class="text-muted-foreground">
         Not in the Notebook, so plain text instead of linked: {{ read.unlinked.join(', ') }}

@@ -112,6 +112,9 @@ test('the arrow keys walk the menu, wrapping round, and leave a text box alone',
   await key('ArrowRight')
   expect(at()).toBe('Fill grey')
   await key('ArrowLeft')
+  // Wrapping round from the first control: Delete is the last.
+  await key('ArrowUp')
+  expect(at()).toBe('Delete')
   await key('ArrowUp')
   expect(at()).toBe('Link to a Record')
   // In the picker the arrows choose a Record.

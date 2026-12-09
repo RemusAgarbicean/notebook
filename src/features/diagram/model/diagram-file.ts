@@ -2,8 +2,9 @@ import { Position } from '@vue-flow/core'
 import { RECORD_TYPES, type RecordType } from '@/core/record-types'
 import { frameAround, type Box } from './arrange'
 import { BORDER_NAMES, storedBorder, type BorderName } from './borders'
-import { EDGE_COLORS, EDGE_WIDTHS, edgeData, FRAME_TYPE, NODE_TYPE, serialiseCanvas, viewportFor, type EdgeOptions, type NodeData } from './canvas'
+import { EDGE_COLORS, EDGE_WIDTHS, edgeData, FRAME_TYPE, NODE_TYPE, serialiseCanvas, TEXT_TYPE, viewportFor, type EdgeOptions, type NodeData } from './canvas'
 import { FRAME_SIZE } from '@/features/diagram/components/DiagramFrame.vue'
+import { TEXT_WIDTH } from '@/features/diagram/components/DiagramText.vue'
 import { FILL_NAMES, isCustomColor, type CustomColor } from './fills'
 import { tidy, type Direction } from './layout'
 import { SHAPE_NAMES, shapeLayout, shapeOf, type ShapeName } from './shapes'
@@ -20,7 +21,7 @@ export type ImportedDiagram = {
   notes: string
   /** The canvas, as `diagram.canvas` stores it. */
   canvas: string
-  counts: { nodes: number; frames: number; edges: number }
+  counts: { nodes: number; frames: number; texts: number; edges: number }
   /** Linked Nodes whose Record isn't in the Notebook: they are plain text instead. */
   unlinked: string[]
 }
@@ -83,7 +84,7 @@ export function readDiagramFile(text: string, find: FindRecord): ImportedDiagram
     return v
   }
 
-  const top = fields('The file', file, ['format', 'version', 'title', 'notes', 'layout', 'snap', 'nodes', 'frames', 'edges'])
+  const top = fields('The file', file, ['format', 'version', 'title', 'notes', 'layout', 'snap', 'nodes', 'frames', 'texts', 'edges'])
   if (!top) return { errors }
   if (top.format !== DIAGRAM_FORMAT) fail('format', `should be "${DIAGRAM_FORMAT}"`)
   if (top.version !== DIAGRAM_VERSION) fail('version', `should be ${DIAGRAM_VERSION}`)
@@ -92,13 +93,14 @@ export function readDiagramFile(text: string, find: FindRecord): ImportedDiagram
   const direction: Direction = oneOf('layout', top.layout, ['LR', 'TB'] as const) ?? 'LR'
   if (top.snap !== undefined && typeof top.snap !== 'boolean') fail('snap', 'should be true or false')
 
-  // --- Nodes and Frames, one id space: an Edge names Nodes, a Frame names what it contains.
-  const ids = new Map<string, { internal: string; frame: boolean }>()
-  const claim = (at: string, v: unknown, frame: boolean) => {
+  // --- Nodes, Frames and Texts, one id space: an Edge names Nodes, a Frame names what it contains.
+  type Kind = 'Node' | 'Frame' | 'Text'
+  const ids = new Map<string, { internal: string; kind: Kind }>()
+  const claim = (at: string, v: unknown, kind: Kind) => {
     const id = str(at, v, { required: true, nonEmpty: true })
     if (id === undefined) return
-    if (ids.has(id)) return void fail(at, `"${id}" is already the id of another Node or Frame`)
-    ids.set(id, { internal: String(ids.size + 1), frame })
+    if (ids.has(id)) return void fail(at, `"${id}" is already the id of another Node, Frame or Text`)
+    ids.set(id, { internal: String(ids.size + 1), kind })
     return id
   }
   const place = (at: string, n: Obj) => ({ x: num(`${at}.x`, n.x), y: num(`${at}.y`, n.y), width: num(`${at}.width`, n.width, { positive: true }), height: num(`${at}.height`, n.height, { positive: true }) })
@@ -110,7 +112,7 @@ export function readDiagramFile(text: string, find: FindRecord): ImportedDiagram
     const at = `nodes[${i}]`
     const n = fields(at, value, ['id', 'label', 'shape', 'fill', 'border', 'link', 'x', 'y', 'width', 'height'])
     if (!n) return
-    const id = claim(`${at}.id`, n.id, false)
+    const id = claim(`${at}.id`, n.id, 'Node')
     let label = str(`${at}.label`, n.label)
     const shape = oneOf<ShapeName>(`${at}.shape`, n.shape, SHAPE_NAMES)
     const fill = color(`${at}.fill`, n.fill, FILL_NAMES)
@@ -138,12 +140,22 @@ export function readDiagramFile(text: string, find: FindRecord): ImportedDiagram
     const at = `frames[${i}]`
     const f = fields(at, value, ['id', 'label', 'fill', 'border', 'contains', 'x', 'y', 'width', 'height'])
     if (!f) return
-    const id = claim(`${at}.id`, f.id, true)
+    const id = claim(`${at}.id`, f.id, 'Frame')
     const label = str(`${at}.label`, f.label) ?? ''
     const fill = color(`${at}.fill`, f.fill, FILL_NAMES)
     const border = oneOf<BorderName>(`${at}.border`, f.border, BORDER_NAMES)
     const contains = array(`${at}.contains`, f.contains).flatMap((c, j) => str(`${at}.contains[${j}]`, c, { required: true }) ?? [])
     if (id !== undefined) frames.push({ id, data: { label, fill, border: border && storedBorder(border) }, box: place(at, f), contains })
+  })
+  const texts: Read[] = []
+  array('texts', top.texts).forEach((value, i) => {
+    const at = `texts[${i}]`
+    const t = fields(at, value, ['id', 'text', 'fill', 'x', 'y', 'width', 'height'])
+    if (!t) return
+    const id = claim(`${at}.id`, t.id, 'Text')
+    const text = str(`${at}.text`, t.text, { required: true })
+    const fill = color(`${at}.fill`, t.fill, FILL_NAMES)
+    if (id !== undefined && text !== undefined) texts.push({ id, data: { label: text.trim(), fill }, box: place(at, t) })
   })
   // Checked once every id is known, so a Frame may name a Node listed after it.
   const inFrame = new Map<string, string>()
@@ -152,7 +164,7 @@ export function readDiagramFile(text: string, find: FindRecord): ImportedDiagram
       const at = `frames[${i}].contains[${j}]`
       const target = ids.get(c)
       if (!target) fail(at, `"${c}" isn't the id of a Node`)
-      else if (target.frame) fail(at, `"${c}" is a Frame; a Frame contains Nodes only`)
+      else if (target.kind !== 'Node') fail(at, `"${c}" is a ${target.kind}; a Frame contains Nodes only`)
       else if (inFrame.has(c)) fail(at, `"${c}" is already in Frame "${inFrame.get(c)}"`)
       else inFrame.set(c, f.id)
     }),
@@ -168,7 +180,7 @@ export function readDiagramFile(text: string, find: FindRecord): ImportedDiagram
       if (id === undefined) return
       const target = ids.get(id)
       if (!target) return void fail(`${at}.${key}`, `"${id}" isn't the id of a Node`)
-      if (target.frame) return void fail(`${at}.${key}`, `"${id}" is a Frame; Edges join Nodes`)
+      if (target.kind !== 'Node') return void fail(`${at}.${key}`, `"${id}" is a ${target.kind}; Edges join Nodes`)
       return target.internal
     }
     const [source, target] = [end('from'), end('to')]
@@ -184,9 +196,9 @@ export function readDiagramFile(text: string, find: FindRecord): ImportedDiagram
   })
 
   // --- Where everything goes: as the file says, or laid out as Tidy would.
-  const all = [...nodes, ...frames]
+  const all = [...nodes, ...frames, ...texts]
   const placed = all.filter((r) => r.box.x !== undefined && r.box.y !== undefined)
-  if (placed.length && placed.length < all.length) fail('Positions', 'give x and y to every Node and Frame, or to none of them and let the import lay them out')
+  if (placed.length && placed.length < all.length) fail('Positions', 'give x and y to every Node, Frame and Text, or to none of them and let the import lay them out')
   if (placed.length) frames.forEach((f, i) => (f.box.width === undefined || f.box.height === undefined) && fail(`frames[${i}]`, 'needs a width and a height when it has x and y'))
   if (errors.length) return { errors }
 
@@ -203,6 +215,14 @@ export function readDiagramFile(text: string, find: FindRecord): ImportedDiagram
     boxes = tidy(sized, edges, direction, parents)
     // An empty Frame keeps the size the file gave it.
     for (const f of frames) if (!f.contains!.length) boxes[internal(f.id)] = { ...boxes[internal(f.id)], ...sizeOf(f.box) }
+    // Texts are notes beside the drawing, as Tidy leaves them: in a column to its right.
+    const drawing = Object.values(boxes)
+    let [tx, ty] = drawing.length ? [Math.max(...drawing.map((b) => b.x + b.width)) + 80, Math.min(...drawing.map((b) => b.y))] : [0, 0]
+    for (const t of texts) {
+      const size = { width: t.box.width ?? TEXT_WIDTH, height: t.box.height ?? guessTextHeight(t.data.label as string, t.box.width ?? TEXT_WIDTH) }
+      boxes[internal(t.id)] = { x: tx, y: ty, ...size }
+      ty += size.height + 40
+    }
   }
 
   const sides = direction === 'LR' ? { targetPosition: Position.Left, sourcePosition: Position.Right } : {}
@@ -214,6 +234,10 @@ export function readDiagramFile(text: string, find: FindRecord): ImportedDiagram
     ...frames.map((f) => {
       const { x, y, width, height } = boxes[internal(f.id)]
       return { id: internal(f.id), type: FRAME_TYPE, position: { x, y }, data: { ...f.data, width, height }, zIndex: -1 }
+    }),
+    ...texts.map((t) => {
+      const { x, y } = boxes[internal(t.id)]
+      return { id: internal(t.id), type: TEXT_TYPE, position: { x, y }, data: { ...t.data, width: t.box.width ?? TEXT_WIDTH, ...sizeOf({ height: t.box.height }) } }
     }),
   ]
   const bounds = all.length ? frameAround(Object.values(boxes)) : { x: 0, y: 0, width: 1, height: 1 }
@@ -227,7 +251,7 @@ export function readDiagramFile(text: string, find: FindRecord): ImportedDiagram
       viewport: { x, y, zoom },
       snap: top.snap === true,
     }),
-    counts: { nodes: nodes.length, frames: frames.length, edges: edges.length },
+    counts: { nodes: nodes.length, frames: frames.length, texts: texts.length, edges: edges.length },
     unlinked,
   }
 }
@@ -246,4 +270,12 @@ export function guessSize(data: NodeData, given: { width?: number; height?: numb
   const fit = shapeLayout(shapeOf(data.shape), text, given.width ? { width: given.width, height: given.height } : undefined, 1)
   const box = fit ?? { width: Math.min(224, Math.max(64, text.width + 26)), height: text.height + 18 }
   return { width: given.width ?? box.width, height: given.height ?? box.height }
+}
+
+// shortcut: a Text's height before the browser has drawn it, about one 17px line per 6.5px character across it; Markdown
+// headings and lists run a little taller, so a long Text may touch the next one after import.
+function guessTextHeight(text: string, width: number): number {
+  const perLine = Math.max(1, Math.floor((width - 16) / 6.5))
+  const lines = text.split('\n').reduce((n, l) => n + Math.max(1, Math.ceil(l.length / perLine)), 0)
+  return lines * 17 + 14
 }

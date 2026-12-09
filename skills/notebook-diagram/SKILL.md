@@ -5,11 +5,11 @@ description: Writes a Diagram file, the JSON the Notebook app imports as a new D
 
 # Notebook Diagram files
 
-A Diagram file is one JSON object that describes a whole Diagram: its Nodes, Frames and Edges and how each looks. The user imports it from the Diagrams list (**Import a Diagram** button), which makes a new Diagram and opens it. The import checks the file strictly and lists every mistake with where it is, so follow this page exactly.
+A Diagram file is one JSON object that describes a whole Diagram: its Nodes, Frames, Texts and Edges and how each looks. The user imports it from the Diagrams list (**Import a Diagram** button), which makes a new Diagram and opens it. The import checks the file strictly and lists every mistake with where it is, so follow this page exactly.
 
 ## Workflow
 
-1. Work out what the diagram is for: the steps, systems, people or ideas (Nodes), the groups they fall into (Frames), and how they connect (Edges). Ask only if the subject itself is unclear.
+1. Work out what the diagram is for: the steps, systems, people or ideas (Nodes), the groups they fall into (Frames), how they connect (Edges), and any longer explanation that belongs beside the drawing (Texts). Ask only if the subject itself is unclear.
 2. Write the file. Leave out positions (`x`, `y`) so the import lays everything out, unless the user gave you an exact layout.
 3. Check it against the rules below, then save it as `<title>.json` (or show it in a `json` code block when you can't write files).
 4. Tell the user to import it from the Diagrams list with **Import a Diagram**, and that **Tidy** in the Diagram's toolbar re-lays it out if needed.
@@ -28,6 +28,7 @@ A Diagram file is one JSON object that describes a whole Diagram: its Nodes, Fra
   "snap": false,
   "nodes": [],
   "frames": [],
+  "texts": [],
   "edges": []
 }
 ```
@@ -42,6 +43,7 @@ A Diagram file is one JSON object that describes a whole Diagram: its Nodes, Fra
 | `snap` | no | `true` to turn on snap to grid |
 | `nodes` | no | list of Nodes |
 | `frames` | no | list of Frames |
+| `texts` | no | list of Texts |
 | `edges` | no | list of Edges |
 
 No other fields are allowed, here or in any object below. A misspelled field is an error, not ignored.
@@ -54,7 +56,7 @@ No other fields are allowed, here or in any object below. A misspelled field is 
 
 | Field | Required | Value |
 |---|---|---|
-| `id` | yes | any non-empty string, unique among all Nodes **and** Frames. Use short readable ids (`"req"`, `"ariba"`). |
+| `id` | yes | any non-empty string, unique among all Nodes, Frames **and** Texts. Use short readable ids (`"req"`, `"ariba"`). |
 | `label` | yes, unless `link` is given | the text; `\n` starts a new line. Keep it short: about 30 characters a line. |
 | `shape` | no | a shape name from the list below; `"rectangle"` by default |
 | `fill` | no | `"grey"`, `"red"`, `"orange"`, `"green"`, `"blue"` or `"purple"`, or any color as `"#rrggbb"`; no fill by default. The palette fills switch shade with the light and dark theme; a `"#rrggbb"` fill stays as given, with black or white text, whichever reads better. Prefer the palette unless the user names a color (a brand color, say). |
@@ -92,11 +94,28 @@ A Frame is a titled box drawn behind a group of Nodes: a phase, a team, a system
 
 | Field | Required | Value |
 |---|---|---|
-| `id` | yes | unique among all Nodes and Frames |
+| `id` | yes | unique among all Nodes, Frames and Texts |
 | `label` | no | the title shown at its top |
 | `fill`, `border` | no | as for Nodes |
 | `contains` | no | ids of the Nodes inside it. A Node is in at most one Frame; Frames can't contain Frames. |
 | `x`, `y`, `width`, `height` | no | see Positions |
+
+## Texts
+
+A Text is a note on the canvas, written in Markdown and shown formatted: an explanation, assumptions, open points, a legend. Nothing connects to it, so it can't be an Edge's `from` or `to`, or be in a Frame's `contains`. Use a Node with `"shape": "note"` instead for a short label that an Edge should point at.
+
+```json
+{ "id": "assumptions", "text": "**Assumptions**\n- One approver below 10k\n- Invoices arrive by email" }
+```
+
+| Field | Required | Value |
+|---|---|---|
+| `id` | yes | unique among all Nodes, Frames and Texts |
+| `text` | yes | Markdown: `**bold**`, `*italic*`, `` `code` ``, `[link](https://…)`, `# heading`, `- bullets`, `1. numbers`, `- [ ] tasks`; `\n` between lines |
+| `fill` | no | as for Nodes; no fill by default (just text on the canvas) |
+| `width` | no | in pixels; 240 by default. The height follows the text. |
+| `height` | no | a minimum height in pixels |
+| `x`, `y` | no | see Positions |
 
 ## Edges
 
@@ -118,15 +137,15 @@ A loop or two-way relationship is two Edges, `a → b` and `b → a`: the Notebo
 
 ## Positions
 
-Either every Node and Frame has `x` and `y`, or none has. Mixing is an error.
+Either every Node, Frame and Text has `x` and `y`, or none has. Mixing is an error.
 
-- **None (recommended):** the import lays the Diagram out in the `layout` direction, keeps each Frame's Nodes together and draws the Frame around them. Any `width`/`height` you give a Frame with Nodes in it is ignored; an empty Frame keeps its size (320 × 200 by default).
+- **None (recommended):** the import lays the Diagram out in the `layout` direction, keeps each Frame's Nodes together and draws the Frame around them. Texts go in a column to the right of the drawing. Any `width`/`height` you give a Frame with Nodes in it is ignored; an empty Frame keeps its size (320 × 200 by default).
 - **All:** coordinates in pixels, `y` growing downwards. Every Frame then also needs `width` and `height`, and a Node is in a Frame when its box lies inside the Frame's box (`contains` is ignored). A Node is about 80–220 px wide and 34–60 px high; leave 80 px between columns and 40 px between rows.
 
 ## Before you hand it over
 
 - `format`, `version` and `title` are there; no fields beyond the ones above.
-- Every `id` is unique across Nodes and Frames; every Edge `from`/`to` and Frame `contains` names a Node.
+- Every `id` is unique across Nodes, Frames and Texts; every Edge `from`/`to` and Frame `contains` names a Node (not a Frame or Text).
 - Every value is spelled exactly as listed (`"diamond"`, not `"decision"`; `"grey"`, not `"gray"`). Custom colors are six-digit hex with a `#` (`"#1d4ed8"`), not names like `"navy"` or short forms like `"#fff"`.
 - Positions: all or none.
 - It is valid JSON: double quotes, no comments, no trailing commas.
