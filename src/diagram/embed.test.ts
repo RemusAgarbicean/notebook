@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { embedHtml } from './embed'
+import { embedHtml, iframeCode } from './embed'
 
 const svg = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent('<svg width="10" height="10"><foreignObject><div title="System: SAP">SAP</div></foreignObject></svg>')
 
@@ -12,4 +12,13 @@ test('the page holds the picture as SVG, with its tooltips, and escapes the titl
 
 test('the page may load nothing from anywhere', () => {
   expect(embedHtml('D', svg)).toContain(`default-src 'none'`)
+})
+
+test('the iframe carries the page itself, escaped, sandboxed from the page around it', () => {
+  const page = embedHtml('D', svg)
+  const code = iframeCode('D', page, { width: 640, height: 360 })
+  const iframe = new DOMParser().parseFromString(code, 'text/html').querySelector('iframe')!
+  expect(iframe.getAttribute('srcdoc')).toBe(page)
+  expect(iframe.getAttribute('sandbox')).toBe('allow-scripts')
+  expect([iframe.width, iframe.height]).toEqual(['640', '360'])
 })
