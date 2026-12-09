@@ -8,9 +8,15 @@ import { memoryFolder, memoryStorage } from '@/core/storage-memory'
 
 // Drawing the PNG needs a real browser; here it is a stand-in, and the tests are about where the PNG goes.
 const png = new Blob(['png'], { type: 'image/png' })
+// The theme each SVG was drawn in, as the canvas's classes said at the time.
+const drawn = vi.hoisted(() => [] as string[])
 vi.mock('html-to-image', () => ({
   toBlob: async () => png,
-  toSvg: async () => 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent('<svg width="10" height="10"></svg>'),
+  toSvg: async (canvas: HTMLElement) => {
+    const c = canvas.closest('.diagram-canvas')!.classList
+    drawn.push(c.contains('export-dark') ? 'dark' : c.contains('export-light') ? 'light' : 'none')
+    return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent('<svg width="10" height="10"></svg>')
+  },
 }))
 
 let app: VueWrapper
@@ -20,6 +26,7 @@ const realClick = HTMLAnchorElement.prototype.click
 beforeEach(async () => {
   closeNotebook()
   downloads.length = 0
+  drawn.length = 0
   HTMLAnchorElement.prototype.click = function () {
     downloads.push(this.download)
   }
@@ -95,4 +102,25 @@ test('Embed shows iframe code of the chosen size, and Copy code puts it on the c
   expect(app.find('[data-testid="embed-dialog"]').exists()).toBe(false)
   expect(notice().text()).toBe('Embed code copied to the clipboard')
   expect(downloads).toEqual([])
+})
+
+test('the Embed opens in the theme the app is in, and the dialog draws it again in the other', async () => {
+  document.documentElement.classList.add('dark')
+  try {
+    await app.get('button[aria-label="Embed"]').trigger('click')
+    await expect.poll(() => app.find('[data-testid="embed-dialog"]').exists()).toBe(true)
+    const code = () => (app.get('[data-testid="embed-code"]').element as HTMLTextAreaElement).value
+    const pressed = () => app.get('[role="group"][aria-label="Theme"] [aria-pressed="true"]').text()
+    expect([drawn, pressed()]).toEqual([['dark'], 'Dark'])
+    expect(code()).toContain('background: #18181b')
+
+    await app.findAll('[role="group"][aria-label="Theme"] button').find((b) => b.text() === 'Light')!.trigger('click')
+    await expect.poll(() => pressed()).toBe('Light')
+    expect(drawn).toEqual(['dark', 'light'])
+    expect(code()).toContain('background: #fff')
+    // Once drawn, the canvas is back in the app's colors.
+    expect(app.get('.diagram-canvas').classes()).not.toContain('export-light')
+  } finally {
+    document.documentElement.classList.remove('dark')
+  }
 })

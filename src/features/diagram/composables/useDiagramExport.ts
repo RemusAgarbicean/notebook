@@ -24,12 +24,15 @@ type Flow = {
   findNode: (id: string) => GraphNode | undefined
 }
 
+export type ExportTheme = 'light' | 'dark'
+
 /**
- * Pictures of the whole Diagram, always in the light shades: a PNG to download or copy, and the SVG an embed carries.
- * `root` holds the canvas; `exporting` is true while a picture is taken, which switches the canvas to its light colors.
+ * Pictures of the whole Diagram: a PNG to download or copy, in the light shades, and the SVG an embed carries, in
+ * either. `root` holds the canvas; `exporting` is true while a picture is taken, and `exportTheme` says in which colors.
  */
 export function useDiagramExport(root: Readonly<Ref<HTMLElement | null>>, flow: Flow, title: () => string, say: (text: string) => void) {
   const exporting = shallowRef(false)
+  const exportTheme = shallowRef<ExportTheme>('light')
   const all = <E extends Element>(selector: string) => root.value!.querySelectorAll<E>(selector)
   const labelParts = () => all<SVGElement>('.vue-flow__edge-textbg, .vue-flow__edge-text')
   // The outlines of the Nodes' shapes take their colors from CSS variables, which html-to-image loses as well.
@@ -37,8 +40,9 @@ export function useDiagramExport(root: Readonly<Ref<HTMLElement | null>>, flow: 
   const nodeParts = () => all<HTMLElement>('.vue-flow__node')
 
   /** The whole Diagram, drawn by html-to-image's `render`. */
-  async function capture(render: typeof toBlob | typeof toSvg): Promise<Blob | string> {
+  async function capture(render: typeof toBlob | typeof toSvg, theme: ExportTheme = 'light'): Promise<Blob | string> {
     const before = { ...flow.viewport.value }
+    exportTheme.value = theme
     exporting.value = true
     // html-to-image fetches the images and fonts it comes across. A Diagram has none, and the app never goes online.
     const realFetch = window.fetch
@@ -74,7 +78,7 @@ export function useDiagramExport(root: Readonly<Ref<HTMLElement | null>>, flow: 
         if (text) el.title = text
       }
       const picture = await render(canvas, {
-        backgroundColor: '#ffffff',
+        backgroundColor: getComputedStyle(canvas).getPropertyValue('--dg-bg').trim() || '#ffffff',
         pixelRatio: 2,
         skipFonts: true,
         // Controls and minimap are panels; connection and resize handles are for editing, not part of the picture.
@@ -94,7 +98,7 @@ export function useDiagramExport(root: Readonly<Ref<HTMLElement | null>>, flow: 
 
   const renderPng = () => capture(toBlob) as Promise<Blob>
   /** The SVG of the Diagram, as an html-to-image data URL. */
-  const renderSvg = () => capture(toSvg) as Promise<string>
+  const renderSvg = (theme: ExportTheme) => capture(toSvg, theme) as Promise<string>
 
   function download(png: Blob) {
     const url = URL.createObjectURL(png)
@@ -117,5 +121,5 @@ export function useDiagramExport(root: Readonly<Ref<HTMLElement | null>>, flow: 
     }
   }
 
-  return { exporting, exportPng, copyPng, renderSvg }
+  return { exporting, exportTheme, exportPng, copyPng, renderSvg }
 }

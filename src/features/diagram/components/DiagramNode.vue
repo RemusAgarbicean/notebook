@@ -113,7 +113,8 @@ const open = () => (link.value ? openRecord(link.value.type, link.value.id) : ed
   --node-bg: var(--fill-light, transparent);
   background: var(--node-bg);
 }
-.dark .diagram-canvas:not(.exporting) .diagram-node.open {
+.dark .diagram-canvas:not(.export-light) .diagram-node.open,
+.diagram-canvas.export-dark .diagram-node.open {
   --node-bg: var(--fill-dark, transparent);
 }
 .shape-outline {

@@ -51,7 +51,7 @@ import {
 } from '@/features/diagram/model/canvas'
 import DiagramEdge from './DiagramEdge.vue'
 import { embedHtml } from '@/features/diagram/model/embed'
-import { useDiagramExport } from '@/features/diagram/composables/useDiagramExport'
+import { useDiagramExport, type ExportTheme } from '@/features/diagram/composables/useDiagramExport'
 import { useNotice } from '@/features/diagram/composables/useNotice'
 import EdgeDialog, { type EdgeDraft } from './EdgeDialog.vue'
 import EmbedDialog from './EmbedDialog.vue'
@@ -686,15 +686,17 @@ function runTidy(direction: Direction) {
 
 const root = useTemplateRef('root')
 const { notice, say } = useNotice()
-const { exporting, exportPng, copyPng, renderSvg } = useDiagramExport(root, { viewport, setViewport, findNode }, () => props.record.title, say)
+const { exporting, exportTheme, exportPng, copyPng, renderSvg } = useDiagramExport(root, { viewport, setViewport, findNode }, () => props.record.title, say)
 
-// The page the Embed dialog's iframe carries, while the dialog is open.
-const embedPage = shallowRef<string | null>(null)
-const openEmbed = async () => (embedPage.value = embedHtml(props.record.title, await renderSvg()))
+// The page the Embed dialog's iframe carries, and its theme, while the dialog is open. It opens in the app's theme.
+const embed = shallowRef<{ page: string; theme: ExportTheme } | null>(null)
+async function openEmbed(theme: ExportTheme = document.documentElement.classList.contains('dark') ? 'dark' : 'light') {
+  embed.value = { page: embedHtml(props.record.title, await renderSvg(theme), theme), theme }
+}
 // A refused clipboard leaves the dialog open, so the code can still be selected and copied by hand.
 const CLIPBOARD_REFUSED = "The clipboard isn't available here: select the code and copy it"
 function embedCopied() {
-  embedPage.value = null
+  embed.value = null
   say('Embed code copied to the clipboard')
 }
 
@@ -713,7 +715,7 @@ const tool =
     class="diagram-canvas flex flex-col bg-background"
     @contextmenu.capture="onContextMenu"
     @keydown="onAreaKey"
-    :class="[fullScreen ? 'fixed inset-y-0 right-0 left-56 z-10' : 'h-[32rem] rounded-md border', { exporting }]"
+    :class="[fullScreen ? 'fixed inset-y-0 right-0 left-56 z-10' : 'h-[32rem] rounded-md border', { exporting, 'export-light': exporting && exportTheme === 'light', 'export-dark': exporting && exportTheme === 'dark' }]"
   >
     <!-- Groups of icon buttons; each names itself to a screen reader and in its tooltip, with its shortcut. -->
     <div data-testid="diagram-toolbar" role="toolbar" aria-label="Diagram" class="relative flex flex-wrap items-center gap-x-3 gap-y-1 border-b px-2 py-1">
@@ -826,7 +828,7 @@ const tool =
           aria-label="Embed"
           title="Embed: code to put the Diagram in another page, read-only, with pan, zoom and tooltips"
           :disabled="exporting"
-          @click="openEmbed"
+          @click="openEmbed()"
         >
           <CodeXml />
         </button>
@@ -941,12 +943,15 @@ const tool =
 
     <EdgeDialog v-if="labelling" :edge="labelling" @save="saveLabel" @delete="deleteEdge" @cancel="closeEdgeDialog" />
     <EmbedDialog
-      v-if="embedPage"
+      v-if="embed"
       :title="props.record.title"
-      :page="embedPage"
+      :page="embed.page"
+      :theme="embed.theme"
+      :busy="exporting"
+      @theme="openEmbed"
       @copied="embedCopied"
       @refused="say(CLIPBOARD_REFUSED)"
-      @cancel="embedPage = null"
+      @cancel="embed = null"
     />
   </section>
 </template>
