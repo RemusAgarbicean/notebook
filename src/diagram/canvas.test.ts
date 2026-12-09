@@ -1,7 +1,7 @@
 import { SAVED_WITH_SHAPES } from './saved-canvas.fixture'
 import { expect, test } from 'vitest'
 import { Position } from '@vue-flow/core'
-import { arrowHead, edgeData, edgeEnd, edgeOptions, greyEdge, INTO_SIDE, NEW_EDGE_DATA, nextId, parseCanvas, serialiseCanvas, viewportFor } from './canvas'
+import { arrowHead, edgeData, edgeEnd, edgeOptions, greyEdge, INTO_SIDE, keepRight, NEW_EDGE_DATA, nextId, parseCanvas, serialiseCanvas, viewportFor } from './canvas'
 
 const saved = {
   nodes: [
@@ -61,6 +61,19 @@ test('an Edge uses the opposite side when the other Node lies behind the handle,
   expect(edgeEnd(box(0, 0), Position.Left, box(300, 0))).toEqual({ x: 100, y: 20, position: Position.Right })
 })
 
+test('the two Edges of a two-way pair run side by side, each to the right of its way', () => {
+  const [a, b] = [box(0, 0), box(300, 0)]
+  const there = keepRight(edgeEnd(a, Position.Right, b), edgeEnd(b, Position.Left, a), a, b)
+  const back = keepRight(edgeEnd(b, Position.Right, a), edgeEnd(a, Position.Left, b), b, a)
+  // Rightwards, the right-hand side is below; leftwards, above. 40 high: a quarter of it, 10.
+  expect(there.map((e) => e.y)).toEqual([30, 30])
+  expect(back.map((e) => e.y)).toEqual([10, 10])
+
+  const [top, below] = [box(0, 0), box(0, 200)]
+  // Downwards, the right-hand side is to the left; never more than PAIR_GAP.
+  expect(keepRight(edgeEnd(top, Position.Bottom, below), edgeEnd(below, Position.Top, top), top, below).map((e) => e.x)).toEqual([38, 38])
+})
+
 // ---- The viewport for an export
 
 test('the export viewport shows the whole drawing, centred, with the margin around it', () => {
@@ -95,17 +108,17 @@ test('a canvas saved with the shapes of the version before the shape library is 
   expect(parseCanvas(SAVED_WITH_SHAPES).nodes.map((n) => n.data?.shape)).toEqual([undefined, 'pill', 'diamond', 'cylinder', 'note', 'diamond', undefined])
 })
 
-test('an Edge without stored options has no arrowhead, a solid line and a curved path, as before they existed', () => {
-  const plain = { arrow: 'none', line: 'solid', path: 'curved' }
+test('an Edge without stored options has no arrowhead, a thin solid grey line and a curved path, as before they existed', () => {
+  const plain = { arrow: 'none', line: 'solid', path: 'curved', width: 'thin', color: 'grey' }
   expect(edgeOptions(undefined)).toEqual(plain)
   expect(edgeOptions({})).toEqual(plain)
-  expect(edgeOptions({ arrow: 'sideways', dash: 'yes', path: 7 })).toEqual(plain)
+  expect(edgeOptions({ arrow: 'sideways', dash: 'yes', path: 7, width: 'huge', color: 'toString' })).toEqual(plain)
   expect(edgeData(plain as never)).toEqual({})
 })
 
 test('Edge options are stored by name and read back', () => {
-  const options = { arrow: 'both', line: 'dashed', path: 'step' } as const
-  expect(edgeData(options)).toEqual({ arrow: 'both', dash: true, path: 'step' })
+  const options = { arrow: 'both', line: 'dashed', path: 'step', width: 'thick', color: 'blue' } as const
+  expect(edgeData(options)).toEqual({ arrow: 'both', dash: true, path: 'step', width: 'thick', color: 'blue' })
   expect(edgeOptions(edgeData(options))).toEqual(options)
   expect(edgeOptions(NEW_EDGE_DATA).arrow).toBe('end')
 })

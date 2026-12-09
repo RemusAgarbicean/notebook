@@ -54,7 +54,7 @@ const box = { width: 150, height: 44 }
 const link = (key: string, more: Partial<NodeData> = {}): NodeData => ({ label: title(key), recordType: ids[key].type, recordId: ids[key].id, ...box, ...more })
 const text = (label: string, more: Partial<NodeData> = {}): NodeData => ({ label, ...box, ...more })
 const edge = (id: string, source: string, target: string, label = '', options: Partial<EdgeOptions> = {}) =>
-  greyEdge({ id, type: 'default', source, target, data: edgeData({ arrow: 'end', line: 'solid', path: 'curved', ...options }), label })
+  greyEdge({ id, type: 'default', source, target, data: edgeData({ arrow: 'end', line: 'solid', path: 'curved', width: 'thin', color: 'grey', ...options }), label })
 const [LEFT, RIGHT] = [{ targetPosition: 'left' }, { sourcePosition: 'right' }]
 // shortcut: the viewport fits a canvas of about this size; a much smaller window shows part of the Diagram until "Fit" is pressed.
 const SCREEN = { width: 700, height: 430 }
