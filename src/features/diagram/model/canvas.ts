@@ -15,6 +15,8 @@ export type NodeData = {
   recordId?: number
   /** The border style; absent for a solid line. */
   border?: StoredBorder
+  /** Thin, the default, is not stored. */
+  borderWidth?: 'medium' | 'thick'
   /** A shape name; absent for the rectangle. */
   shape?: ShapeName
   /** The size a resize gave it, in canvas pixels; absent while its text decides. */

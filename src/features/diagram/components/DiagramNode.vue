@@ -5,7 +5,7 @@ import { computed, useTemplateRef } from 'vue'
 import { openRecord } from '@/app/navigation'
 import { recordType } from '@/core/record-types'
 import { getRecord } from '@/core/records'
-import { borderClass } from '@/features/diagram/model/borders'
+import { borderClass, borderPx } from '@/features/diagram/model/borders'
 import type { NodeData } from '@/features/diagram/model/canvas'
 import { fillVars } from '@/features/diagram/model/fills'
 import { useLabelEdit } from '@/features/diagram/composables/label-edit'
@@ -38,8 +38,8 @@ const text = useTemplateRef('text')
 const textSize = useElementSize(() => (editing.value ? input.value : text.value), undefined, { box: 'border-box' })
 const name = computed(() => shapeOf(props.data.shape))
 const shape = computed((): Shape => SHAPES[name.value])
-// The border's width, as the CSS below and diagram.css set it.
-const line = computed(() => (link.value ? 2 : 1))
+// The border's width; the root's style hands it to the CSS border and the shape outline.
+const line = computed(() => borderPx(props.data.borderWidth, !!link.value))
 const fit = computed(() =>
   shapeLayout(name.value, { width: textSize.width.value, height: textSize.height.value }, props.data.width ? { width: props.data.width, height: props.data.height } : undefined, line.value),
 )
@@ -71,7 +71,7 @@ const open = () => (link.value ? openRecord(link.value.type, link.value.id) : ed
     data-edit
     class="diagram-node"
     :class="[name, borderClass(data.border), { linked: link, shaped: fit, open: drawing && !drawing.fill.length }]"
-    :style="[fillVars(data.fill), size, fitStyle]"
+    :style="[fillVars(data.fill), size, fitStyle, { '--node-line-width': `${line}px` }]"
     @dblclick="open"
   >
     <svg v-if="drawing" class="shape-outline" :width="box.width.value" :height="box.height.value" :style="{ top: `-${line}px`, left: `-${line}px` }" aria-hidden="true">

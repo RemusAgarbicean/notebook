@@ -32,6 +32,7 @@ const DIAGRAM_ROWS: typeof ROWS = [
   { keys: [shortcut('C'), shortcut('X'), shortcut('V')], does: 'Copy, cut and paste, also into another Diagram' },
   { keys: ['←↑↓→'], does: 'Nudge the selection; with Shift, further' },
   { keys: ['Delete'], does: 'Remove the selection' },
+  { keys: ['S'], does: 'Turn the selection tool on or off: a drag on the canvas boxes Nodes in. Shift drag does it any time' },
   { keys: ['Shift F10'], does: 'The menu of the selected Node or Edge, like a right-click' },
   { keys: ['Esc'], does: 'Deselect the Node in focus; leave full screen' },
 ]

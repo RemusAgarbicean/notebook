@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { expect, test } from 'vitest'
 import { RECORD_TYPES } from '@/core/record-types'
-import { BORDER_NAMES } from './borders'
+import { BORDER_NAMES, BORDER_WIDTHS } from './borders'
 import { FILL_NAMES } from './fills'
 import { SHAPE_NAMES } from './shapes'
 import { EDGE_COLORS, EDGE_WIDTHS, edgeOptions, parseCanvas } from './canvas'
@@ -92,7 +92,7 @@ test('every mistake is reported at once, each with where it is', () => {
     }),
   ).toEqual([
     'format: should be "notebook-diagram"',
-    'nodes[0].colour: isn\'t a field here. Fields: "id", "label", "shape", "fill", "border", "link", "x", "y", "width", "height"',
+    'nodes[0].colour: isn\'t a field here. Fields: "id", "label", "shape", "fill", "border", "borderWidth", "link", "x", "y", "width", "height"',
     expect.stringMatching(/^nodes\[0\]\.shape: should be one of "rectangle", /),
     'nodes[1].id: "a" is already the id of another Node, Frame or Text',
     'nodes[2].label: is required, unless the Node has a link',
@@ -179,8 +179,16 @@ test('the example in the agent skill imports cleanly, laid out with no two Nodes
   expect(overlaps).toEqual([])
 })
 
+test('a Node or Frame may have a thicker border; thin, the default, is not stored', () => {
+  const nodes = parseCanvas(
+    ok({ nodes: [{ id: 'a', label: 'A', borderWidth: 'thick' }, { id: 'b', label: 'B', borderWidth: 'thin' }], frames: [{ id: 'f', borderWidth: 'medium', contains: ['a'] }] }).canvas,
+  ).nodes
+  expect(nodes.map((n) => n.data?.borderWidth)).toEqual(['thick', undefined, 'medium'])
+  expect(errors({ nodes: [{ id: 'a', label: 'A', borderWidth: 3 }] })).toEqual([expect.stringMatching(/^nodes\[0\]\.borderWidth: /)])
+})
+
 test('the agent skill names every shape, fill, border, Edge option and Record type the import takes', () => {
   const page = skill('SKILL.md')
-  const names = [...SHAPE_NAMES, ...FILL_NAMES, ...BORDER_NAMES, ...Object.keys(EDGE_WIDTHS), ...Object.keys(EDGE_COLORS), ...RECORD_TYPES.map((t) => t.type)]
+  const names = [...SHAPE_NAMES, ...FILL_NAMES, ...BORDER_NAMES, ...Object.keys(EDGE_WIDTHS), ...Object.keys(BORDER_WIDTHS), ...Object.keys(EDGE_COLORS), ...RECORD_TYPES.map((t) => t.type)]
   expect(names.filter((n) => !page.includes(`\`${n}\``) && !page.includes(`"${n}"`))).toEqual([])
 })

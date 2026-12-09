@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { BORDER_NAMES, type BorderName } from '@/features/diagram/model/borders'
+import { BORDER_NAMES, BORDER_WIDTHS, type BorderName, type BorderWidth } from '@/features/diagram/model/borders'
 
 defineProps<{ disabled?: boolean }>()
-defineEmits<{ pick: [border: BorderName] }>()
+defineEmits<{ pick: [border: BorderName]; width: [width: BorderWidth] }>()
+const WIDTHS = Object.keys(BORDER_WIDTHS) as BorderWidth[]
 
 // Each swatch shows its border; "none" shows a faint one struck through.
 const swatch = 'border-swatch flex size-5 items-center justify-center rounded disabled:opacity-40'
@@ -19,6 +20,19 @@ const swatch = 'border-swatch flex size-5 items-center justify-center rounded di
       :class="[swatch, `swatch-${name}`]"
       :disabled="disabled"
       @click="$emit('pick', name)"
+    />
+    <span class="mx-0.5 h-4 w-px bg-border" aria-hidden="true" />
+    <!-- Each shows its thickness. -->
+    <button
+      v-for="w in WIDTHS"
+      :key="w"
+      type="button"
+      :aria-label="`Border ${w}`"
+      :title="`Border: ${w}`"
+      :class="swatch"
+      :style="{ borderWidth: `${BORDER_WIDTHS[w]}px` }"
+      :disabled="disabled"
+      @click="$emit('width', w)"
     />
   </div>
 </template>

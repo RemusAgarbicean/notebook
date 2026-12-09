@@ -1,7 +1,7 @@
 import { Position } from '@vue-flow/core'
 import { RECORD_TYPES, type RecordType } from '@/core/record-types'
 import { frameAround, type Box } from './arrange'
-import { BORDER_NAMES, storedBorder, type BorderName } from './borders'
+import { BORDER_NAMES, BORDER_WIDTHS, storedBorder, storedBorderWidth, type BorderName, type BorderWidth } from './borders'
 import { DIVIDER_TYPE, EDGE_COLORS, EDGE_WIDTHS, edgeData, FRAME_TYPE, NODE_TYPE, serialiseCanvas, TEXT_TYPE, viewportFor, type EdgeOptions, type NodeData } from './canvas'
 import { FRAME_SIZE } from '@/features/diagram/components/DiagramFrame.vue'
 import { TEXT_WIDTH } from '@/features/diagram/components/DiagramText.vue'
@@ -111,13 +111,14 @@ export function readDiagramFile(text: string, find: FindRecord): ImportedDiagram
   const unlinked: string[] = []
   array('nodes', top.nodes).forEach((value, i) => {
     const at = `nodes[${i}]`
-    const n = fields(at, value, ['id', 'label', 'shape', 'fill', 'border', 'link', 'x', 'y', 'width', 'height'])
+    const n = fields(at, value, ['id', 'label', 'shape', 'fill', 'border', 'borderWidth', 'link', 'x', 'y', 'width', 'height'])
     if (!n) return
     const id = claim(`${at}.id`, n.id, 'Node')
     let label = str(`${at}.label`, n.label)
     const shape = oneOf<ShapeName>(`${at}.shape`, n.shape, SHAPE_NAMES)
     const fill = color(`${at}.fill`, n.fill, FILL_NAMES)
     const border = oneOf<BorderName>(`${at}.border`, n.border, BORDER_NAMES)
+    const borderWidth = oneOf<BorderWidth>(`${at}.borderWidth`, n.borderWidth, Object.keys(BORDER_WIDTHS) as BorderWidth[])
     const data: Obj = {}
     if (n.link !== undefined) {
       const link = fields(`${at}.link`, n.link, ['type', 'title'])
@@ -132,21 +133,22 @@ export function readDiagramFile(text: string, find: FindRecord): ImportedDiagram
     }
     if (label === undefined) fail(`${at}.label`, 'is required, unless the Node has a link')
     if (id === undefined) return
-    Object.assign(data, { label: label ?? '', fill, border: border && storedBorder(border), shape: shape === 'rectangle' ? undefined : shape })
+    Object.assign(data, { label: label ?? '', fill, border: border && storedBorder(border), borderWidth: borderWidth && storedBorderWidth(borderWidth), shape: shape === 'rectangle' ? undefined : shape })
     nodes.push({ id, data, box: place(at, n) })
   })
 
   const frames: Read[] = []
   array('frames', top.frames).forEach((value, i) => {
     const at = `frames[${i}]`
-    const f = fields(at, value, ['id', 'label', 'fill', 'border', 'contains', 'x', 'y', 'width', 'height'])
+    const f = fields(at, value, ['id', 'label', 'fill', 'border', 'borderWidth', 'contains', 'x', 'y', 'width', 'height'])
     if (!f) return
     const id = claim(`${at}.id`, f.id, 'Frame')
     const label = str(`${at}.label`, f.label) ?? ''
     const fill = color(`${at}.fill`, f.fill, FILL_NAMES)
     const border = oneOf<BorderName>(`${at}.border`, f.border, BORDER_NAMES)
+    const borderWidth = oneOf<BorderWidth>(`${at}.borderWidth`, f.borderWidth, Object.keys(BORDER_WIDTHS) as BorderWidth[])
     const contains = array(`${at}.contains`, f.contains).flatMap((c, j) => str(`${at}.contains[${j}]`, c, { required: true }) ?? [])
-    if (id !== undefined) frames.push({ id, data: { label, fill, border: border && storedBorder(border) }, box: place(at, f), contains })
+    if (id !== undefined) frames.push({ id, data: { label, fill, border: border && storedBorder(border), borderWidth: borderWidth && storedBorderWidth(borderWidth) }, box: place(at, f), contains })
   })
   const texts: Read[] = []
   array('texts', top.texts).forEach((value, i) => {

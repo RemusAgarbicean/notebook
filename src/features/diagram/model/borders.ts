@@ -19,3 +19,14 @@ export const borderClass = (stored: unknown): string | undefined => {
   const name = borderOf(stored)
   return name === 'solid' ? undefined : `border-${name}-line`
 }
+
+/** How thick a Node's or Frame's border is, in pixels. A Node stores the name; thin, the default, is stored as nothing. */
+export const BORDER_WIDTHS = { thin: 1, medium: 2.5, thick: 4 } as const
+export type BorderWidth = keyof typeof BORDER_WIDTHS
+
+/** The value to store: undefined, so left out of the JSON, for thin. */
+export const storedBorderWidth = (name: BorderWidth): Exclude<BorderWidth, 'thin'> | undefined => (name === 'thin' ? undefined : name)
+
+/** The border's width in pixels. A thin border on a linked Node is 2px, so the link shows. */
+export const borderPx = (stored: unknown, linked = false): number =>
+  stored === 'medium' || stored === 'thick' ? BORDER_WIDTHS[stored] : linked ? 2 : BORDER_WIDTHS.thin

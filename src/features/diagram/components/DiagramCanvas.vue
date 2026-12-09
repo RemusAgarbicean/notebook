@@ -23,6 +23,7 @@ import {
 import { ArrowDown, ArrowRight, ClipboardCopy, CodeXml, Frame, ImageDown, Maximize2, Minimize2, Redo2, SeparatorHorizontal, SquareDashedMousePointer, SquareMenu, SquarePlus, Trash2, Type, Undo2, Unlink } from 'lucide-vue-next'
 import { effect, markRaw, nextTick, onBeforeUnmount, ref, shallowRef, useTemplateRef } from 'vue'
 import { focusable, vDialog } from '@/components/ui/dialog'
+import { vTooltips } from '@/components/ui/tooltip'
 import { db, markDirty } from '@/core/notebook'
 import { shortcut } from '@/lib/platform'
 import { RECORD_FIELDS } from '@/core/record-fields'
@@ -61,7 +62,7 @@ import DiagramDivider from './DiagramDivider.vue'
 import LinePicker from './LinePicker.vue'
 import { DIVIDER_LENGTH, lineOptions, placeDivider, withLine, type LineOptions } from '@/features/diagram/model/divider'
 import BorderPicker from './BorderPicker.vue'
-import { storedBorder, type BorderName } from '@/features/diagram/model/borders'
+import { storedBorder, storedBorderWidth, type BorderName, type BorderWidth } from '@/features/diagram/model/borders'
 import FillPicker from './FillPicker.vue'
 import type { Fill } from '@/features/diagram/model/fills'
 import { fullScreen } from '@/features/diagram/composables/full-screen'
@@ -511,6 +512,9 @@ function setFill(ids: string[], fill: Fill | null) {
 function setBorder(ids: string[], border: BorderName) {
   for (const id of ids) updateNodeData(id, { border: storedBorder(border) })
 }
+function setBorderWidth(ids: string[], width: BorderWidth) {
+  for (const id of ids) if (findNode(id)?.type !== TEXT_TYPE && findNode(id)?.type !== DIVIDER_TYPE) updateNodeData(id, { borderWidth: storedBorderWidth(width) })
+}
 // The rectangle is the shape of a Node that names none.
 function setShape(ids: string[], shape: ShapeName) {
   for (const n of ids.map((id) => findNode(id)!)) if (isNode(n)) n.data = { ...n.data, shape: shape === 'rectangle' ? undefined : shape }
@@ -588,6 +592,7 @@ function onCanvasKey(e: KeyboardEvent) {
     if (e.key !== ' ') editLabel(tabbed)
   } else if (e.key === 'ContextMenu' || (e.key === 'F10' && e.shiftKey)) openSelectionMenu()
   else if (e.shiftKey) handled = false
+  else if (e.key === 's') boxSelect.value = !boxSelect.value
   // Only with the focus on that Node or on the canvas: from any other Node, Tab moves on as it always does.
   else if (e.key === 'Tab' && picked.length === 1 && isNode(picked[0]) && !pickedEdges.length && [nodeEl(picked[0].id), flowEl()].includes(e.target as HTMLElement))
     addChild(picked[0])
@@ -702,6 +707,7 @@ const tool =
   <!-- Full screen covers the page column; left-56 is the sidebar's width. -->
   <section
     ref="root"
+    v-tooltips
     data-testid="diagram-canvas"
     :data-ready="ready"
     class="diagram-canvas flex flex-col bg-background"
@@ -736,7 +742,7 @@ const tool =
       </div>
       <div role="group" aria-label="Selected Nodes" :class="group">
         <FillPicker class="px-1" :disabled="!getSelectedNodes.length" :current="getSelectedNodes[0]?.data.fill" @pick="setFill(selectedIds(), $event)" />
-        <BorderPicker class="px-1" :disabled="!getSelectedNodes.length" @pick="setBorder(selectedIds(), $event)" />
+        <BorderPicker class="px-1" :disabled="!getSelectedNodes.length" @pick="setBorder(selectedIds(), $event)" @width="setBorderWidth(selectedIds(), $event)" />
         <ShapePicker :disabled="!getSelectedNodes.length" @pick="setShape(selectedIds(), $event)" />
         <!-- click.stop: the click that opens the menu must not close it the way one elsewhere does. -->
         <button
@@ -802,7 +808,7 @@ const tool =
           type="button"
           :class="tool"
           aria-label="Select by dragging"
-          title="Select by dragging: a drag on the canvas boxes Nodes in. Move the view with the middle button or Space+drag. (Shift+drag boxes them in any time.)"
+          title="Select by dragging (S): a drag on the canvas boxes Nodes in. Move the view with the middle button or Space+drag. (Shift+drag boxes them in any time.)"
           :aria-pressed="boxSelect"
           @click="boxSelect = !boxSelect"
         >
@@ -875,7 +881,7 @@ const tool =
       </template>
       <template v-if="menuHasBorders()">
         <span class="text-xs text-muted-foreground">Border</span>
-        <BorderPicker @pick="setBorder(menu.ids, $event)" />
+        <BorderPicker @pick="setBorder(menu.ids, $event)" @width="setBorderWidth(menu.ids, $event)" />
       </template>
       <template v-if="menuHasNodes()">
         <span class="text-xs text-muted-foreground">Shape</span>
@@ -898,7 +904,11 @@ const tool =
           >
             <option v-for="t in RECORD_TYPES" :key="t.type" :value="t.type">{{ RECORD_FIELDS[t.type].singular }}</option>
           </select>
-          <button type="submit" class="h-6 shrink-0 rounded-md border px-2 text-xs hover:bg-accent hover:text-accent-foreground">
+          <button
+            type="submit"
+            title="Make a Record of the chosen type with this Node's text as its title, and link the Node to it"
+            class="h-6 shrink-0 rounded-md border px-2 text-xs hover:bg-accent hover:text-accent-foreground"
+          >
             Make Record
           </button>
         </form>
@@ -907,6 +917,7 @@ const tool =
           type="button"
           role="menuitem"
           data-testid="unlink-node"
+          title="Unlink: the Node keeps its text but no longer opens or follows the Record"
           class="flex h-6 items-center gap-1 rounded-md border px-2 text-xs hover:bg-accent hover:text-accent-foreground"
           @click="unlink(menu.ids[0])"
         >
@@ -919,6 +930,7 @@ const tool =
         type="button"
         role="menuitem"
         data-testid="delete-nodes"
+        title="Delete what this menu is for, with its Edges; Undo brings it back"
         class="mt-1 flex h-6 items-center gap-1 rounded-md border px-2 text-xs text-destructive hover:bg-accent"
         @click="deleteNodes(menu.ids)"
       >

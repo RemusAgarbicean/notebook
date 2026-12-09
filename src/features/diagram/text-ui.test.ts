@@ -96,6 +96,16 @@ test('the selection tool makes a drag on the canvas box Nodes in, instead of mov
   expect(pane().classes()).toContain('selection')
   await button('Select by dragging').trigger('click')
   expect(pane().classes()).not.toContain('selection')
+
+  // S does the same, but not while typing.
+  await app.get('.vue-flow').trigger('keydown', { key: 's' })
+  expect(pane().classes()).toContain('selection')
+  await app.get('.vue-flow').trigger('keydown', { key: 's' })
+  expect(pane().classes()).not.toContain('selection')
+  await button('Add Node').trigger('click')
+  await expect.poll(() => app.find('[aria-label="Node text"]').exists()).toBe(true)
+  await app.get('[aria-label="Node text"]').trigger('keydown', { key: 's' })
+  expect(pane().classes()).not.toContain('selection')
 })
 
 test('Delete in the right-click menu removes the Nodes it was opened on, with their Edges, in one undo step', async () => {
@@ -178,4 +188,43 @@ test("a Divider's menu sets its line's color, thickness and dashes instead of a 
   const line = app.get('.divider-line').element as SVGLineElement
   expect(line.style.strokeWidth).toBe('5')
   expect(line.style.strokeDasharray).not.toBe('')
+})
+
+test('toolbar buttons show what they do in a quick tooltip, and only one tip at a time', async () => {
+  await open()
+  const add = button('Add Text')
+  await add.trigger('pointerover', { pointerType: 'mouse' })
+  const tip = () => document.getElementById('ui-tooltip')
+  await expect.poll(() => tip() && !tip()!.hidden).toBe(true)
+  expect(tip()!.textContent).toMatch(/^Add Text: a note in Markdown/)
+  expect(add.attributes('title')).toBeUndefined()
+  expect(add.attributes('aria-describedby')).toBe('ui-tooltip')
+
+  await add.trigger('pointerout', { pointerType: 'mouse' })
+  expect(tip()!.hidden).toBe(true)
+  expect(add.attributes('title')).toMatch(/^Add Text/)
+})
+
+// --- Borders and the color picker
+
+test('the border thickness of Nodes and Frames is set from the menu, and drawn', async () => {
+  await open([node('1', 0), node('2', 200), { id: '3', type: 'frame', position: { x: -50, y: -50 }, data: { label: 'Lane', width: 400, height: 200 } }])
+  flow().addSelectedNodes([flow().findNode('1')!, flow().findNode('3')!])
+  await contextMenu('1')
+  await app.get('[role="menu"] [aria-label="Border thick"]').trigger('click')
+  expect([flow().findNode('1')!.data.borderWidth, flow().findNode('3')!.data.borderWidth]).toEqual(['thick', 'thick'])
+  expect((app.get('[data-id="1"] [data-testid="diagram-node"]').element as HTMLElement).style.getPropertyValue('--node-line-width')).toBe('4px')
+  expect((app.get('[data-testid="diagram-frame"]').element as HTMLElement).style.borderWidth).toBe('4px')
+
+  await contextMenu('1')
+  await app.get('[role="menu"] [aria-label="Border thin"]').trigger('click')
+  expect(flow().findNode('1')!.data.borderWidth).toBeUndefined()
+})
+
+test("clicking the Node menu's color picker keeps the menu, so the picker opens beside it", async () => {
+  await open()
+  await contextMenu('1')
+  await app.get('[role="menu"] [data-testid="fill-custom"]').trigger('click')
+  await flushPromises()
+  expect(app.find('[role="menu"] [data-testid="fill-custom"]').exists()).toBe(true)
 })

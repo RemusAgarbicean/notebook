@@ -41,12 +41,12 @@ const chip = 'h-6 rounded-md border px-2 text-xs hover:bg-accent aria-pressed:bg
       </label>
     </div>
     <div class="flex gap-1">
-      <button v-for="(name, w) in WIDTHS" :key="w" type="button" :aria-pressed="current.width === w" :class="chip" @click="emit('pick', { width: w })">
+      <button v-for="(name, w) in WIDTHS" :key="w" type="button" :title="`${name} line`" :aria-pressed="current.width === w" :class="chip" @click="emit('pick', { width: w })">
         {{ name }}
       </button>
     </div>
     <div class="flex gap-1">
-      <button v-for="(name, l) in LINES" :key="l" type="button" :aria-pressed="current.line === l" :class="chip" @click="emit('pick', { line: l })">
+      <button v-for="(name, l) in LINES" :key="l" type="button" :title="`${name} line`" :aria-pressed="current.line === l" :class="chip" @click="emit('pick', { line: l })">
         {{ name }}
       </button>
     </div>

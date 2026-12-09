@@ -26,7 +26,8 @@ const swatch = 'fill-swatch flex size-5 items-center justify-center rounded bord
       @click="emit('pick', name)"
     />
     <!-- `change`, not `input`: the fill is set once the picker closes, so trying colors is not a run of undo steps. -->
-    <label title="Any color" :class="[swatch, 'relative cursor-pointer focus-within:ring-2 focus-within:ring-ring', { 'pointer-events-none opacity-40': disabled }]">
+    <!-- click.stop: a click that closed the menu around this would take the input away and leave the picker in a corner. -->
+    <label title="Any color" @click.stop :class="[swatch, 'relative cursor-pointer focus-within:ring-2 focus-within:ring-ring', { 'pointer-events-none opacity-40': disabled }]">
       <Palette class="size-3 text-muted-foreground" />
       <input
         type="color"
