@@ -32,6 +32,11 @@ export type Canvas = { nodes: Node<NodeData>[]; edges: Edge[]; viewport: Viewpor
 export const NODE_TYPE = 'node'
 /** The node type of a Frame: a titled rectangle behind the Nodes. Its data has a label, a size and maybe a fill. */
 export const FRAME_TYPE = 'frame'
+/**
+ * The node type of a Text: a note written in Markdown, shown formatted. It has no handles, so no Edges.
+ * Its data has the Markdown as its label, a width and maybe a height and a fill.
+ */
+export const TEXT_TYPE = 'text'
 
 /** The default color of an Edge and its arrowheads, in both themes and in the export. */
 export const EDGE_GREY = '#a1a1aa'

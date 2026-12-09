@@ -19,6 +19,9 @@
     { "id": "procure", "label": "Procure", "fill": "purple", "contains": ["req", "approve", "rework", "po"] },
     { "id": "payables", "label": "Payables", "fill": "green", "border": "dashed", "contains": ["match", "pay"] }
   ],
+  "texts": [
+    { "id": "assumptions", "text": "**Assumptions**\n- One approver below 10k, two above\n- Invoices arrive by email\n- [ ] Confirm the match tolerance with AP", "fill": "grey" }
+  ],
   "edges": [
     { "from": "start", "to": "req" },
     { "from": "req", "to": "approve" },

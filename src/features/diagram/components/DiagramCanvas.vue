@@ -20,7 +20,7 @@ import {
   AlignVerticalDistributeCenter,
   Grid3x3,
 } from 'lucide-vue-next'
-import { ArrowDown, ArrowRight, ClipboardCopy, CodeXml, Frame, ImageDown, Maximize2, Minimize2, Redo2, SquareMenu, SquarePlus, Undo2, Unlink } from 'lucide-vue-next'
+import { ArrowDown, ArrowRight, ClipboardCopy, CodeXml, Frame, ImageDown, Maximize2, Minimize2, Redo2, SquareDashedMousePointer, SquareMenu, SquarePlus, Trash2, Type, Undo2, Unlink } from 'lucide-vue-next'
 import { effect, markRaw, nextTick, onBeforeUnmount, ref, shallowRef, useTemplateRef } from 'vue'
 import { focusable, vDialog } from '@/components/ui/dialog'
 import { db, markDirty } from '@/core/notebook'
@@ -41,6 +41,7 @@ import {
   MIN_ZOOM,
   NEW_EDGE_DATA,
   NODE_TYPE,
+  TEXT_TYPE,
   nextId,
   parseCanvas,
   serialiseCanvas,
@@ -54,6 +55,7 @@ import EdgeDialog, { type EdgeDraft } from './EdgeDialog.vue'
 import EmbedDialog from './EmbedDialog.vue'
 import DiagramFrame, { FRAME_SIZE } from './DiagramFrame.vue'
 import DiagramNode from './DiagramNode.vue'
+import DiagramText, { TEXT_WIDTH } from './DiagramText.vue'
 import BorderPicker from './BorderPicker.vue'
 import { storedBorder, type BorderName } from '@/features/diagram/model/borders'
 import FillPicker from './FillPicker.vue'
@@ -73,6 +75,7 @@ const props = defineProps<{ id: number; record: Rec }>()
 const nodeTypes = {
   [NODE_TYPE]: markRaw(DiagramNode) as unknown as NodeComponent,
   [FRAME_TYPE]: markRaw(DiagramFrame) as unknown as NodeComponent,
+  [TEXT_TYPE]: markRaw(DiagramText) as unknown as NodeComponent,
 }
 // Every Edge is drawn by ours; `default` is the type of an Edge that names none, so nothing is stored.
 const edgeTypes = { default: markRaw(DiagramEdge) as unknown as EdgeComponent }
@@ -250,7 +253,13 @@ function travel(step: typeof undo) {
 
 // --- Editing
 
+// The selection tool: a drag on the empty canvas draws a box that selects what it touches, instead of moving the view.
+// The view still moves with the middle mouse button, or a drag with Space held. Shift+drag boxes in either mode.
+const boxSelect = ref(false)
+
 const isFrame = (n: { type?: string }) => n.type === FRAME_TYPE
+// A Node proper: not a Frame or a Text. Only these connect, take shapes and link to Records.
+const isNode = (n: { type?: string }) => n.type === NODE_TYPE
 // A Frame just added has its size before Vue Flow has measured it.
 const box = (n: GraphNode): Box => ({
   ...n.position,
@@ -308,6 +317,14 @@ function addFrame() {
   const id = nextId(nodes.value)
   editText(id)
   addNodes({ id, type: FRAME_TYPE, position: picked.length ? { x, y } : { x: x - 120, y: y - 80 }, data: { label: '', width, height } })
+  select([id])
+}
+// A Text in the middle of the view, open for writing.
+function addText() {
+  const id = nextId(nodes.value)
+  const { x, y } = spot()
+  editText(id)
+  addNodes({ id, type: TEXT_TYPE, position: { x: x - TEXT_WIDTH / 2 + 40, y }, data: { label: '', width: TEXT_WIDTH } })
   select([id])
 }
 // A Node linked to the Record; one that is on the Diagram already is simply there twice.
@@ -455,6 +472,10 @@ function closeEdgeDialog() {
   labelling.value = null
   keepFocus()
 }
+function deleteEdge() {
+  removeEdges([labelling.value!.id])
+  closeEdgeDialog()
+}
 function saveLabel({ text, ...options }: EdgeDraft) {
   const { id } = labelling.value!
   closeEdgeDialog()
@@ -473,9 +494,15 @@ function setBorder(ids: string[], border: BorderName) {
 }
 // The rectangle is the shape of a Node that names none.
 function setShape(ids: string[], shape: ShapeName) {
-  for (const n of ids.map((id) => findNode(id)!)) if (!isFrame(n)) n.data = { ...n.data, shape: shape === 'rectangle' ? undefined : shape }
+  for (const n of ids.map((id) => findNode(id)!)) if (isNode(n)) n.data = { ...n.data, shape: shape === 'rectangle' ? undefined : shape }
 }
 const selectedIds = () => getSelectedNodes.value.map((n) => n.id)
+// As the Delete key does: their Edges go with them, and it is one undo step.
+function deleteNodes(ids: string[]) {
+  removeNodes(ids)
+  menu.value = null
+  keepFocus()
+}
 
 // The Node menu acts on the whole selection when the clicked Node is part of it.
 const menu = ref<{ x: number; y: number; ids: string[] } | null>(null)
@@ -543,7 +570,7 @@ function onCanvasKey(e: KeyboardEvent) {
   } else if (e.key === 'ContextMenu' || (e.key === 'F10' && e.shiftKey)) openSelectionMenu()
   else if (e.shiftKey) handled = false
   // Only with the focus on that Node or on the canvas: from any other Node, Tab moves on as it always does.
-  else if (e.key === 'Tab' && picked.length === 1 && !isFrame(picked[0]) && !pickedEdges.length && [nodeEl(picked[0].id), flowEl()].includes(e.target as HTMLElement))
+  else if (e.key === 'Tab' && picked.length === 1 && isNode(picked[0]) && !pickedEdges.length && [nodeEl(picked[0].id), flowEl()].includes(e.target as HTMLElement))
     addChild(picked[0])
   else if (e.key === 'Delete' || e.key === 'Backspace') {
     removeNodes(picked)
@@ -588,10 +615,12 @@ useEventListener(window, 'keydown', (e: KeyboardEvent) => {
 
 // --- Links to Records: offered for one Node at a time.
 
-const menuNode = () => (menu.value?.ids.length === 1 ? [findNode(menu.value.ids[0])].find((n) => n && !isFrame(n)) : undefined)
+const menuNode = () => (menu.value?.ids.length === 1 ? [findNode(menu.value.ids[0])].find((n) => n && isNode(n)) : undefined)
 // The shape the menu's picker shows: the first Node's.
-const menuShape = () => shapeOf(menu.value!.ids.map((id) => findNode(id)).find((n) => n && !isFrame(n))?.data.shape)
-const menuHasNodes = () => menu.value!.ids.some((id) => !isFrame(findNode(id) ?? {}))
+const menuShape = () => shapeOf(menu.value!.ids.map((id) => findNode(id)).find((n) => n && isNode(n))?.data.shape)
+const menuHasNodes = () => menu.value!.ids.some((id) => isNode(findNode(id) ?? {}))
+// Borders are for Nodes and Frames; a Text shows its edge only while selected.
+const menuHasBorders = () => menu.value!.ids.some((id) => findNode(id)?.type !== TEXT_TYPE)
 const makeType = ref<RecordType>('system')
 
 function link(id: string, { type, id: recordId, title }: Titled) {
@@ -613,10 +642,12 @@ function unlink(id: string) {
 
 function runTidy(direction: Direction) {
   lastTidy = direction
-  const boxes = tidy(placed(), edges.value, direction)
+  // Texts are notes beside the drawing: Tidy leaves them where they are.
+  const boxes = tidy(placed().filter((n) => findNode(n.id)?.type !== TEXT_TYPE), edges.value, direction)
   const [targetPosition, sourcePosition] =
     direction === 'LR' ? [Position.Left, Position.Right] : [Position.Top, Position.Bottom]
   for (const n of nodes.value) {
+    if (!boxes[n.id]) continue
     const { x, y, width, height } = boxes[n.id]
     if (isFrame(n)) Object.assign(n, { position: { x, y }, data: { ...n.data, width, height } })
     else updateNode(n.id, { position: { x, y }, targetPosition, sourcePosition })
@@ -673,6 +704,9 @@ const tool =
         </button>
         <button type="button" :class="tool" aria-label="Add Frame" title="Add Frame: a titled box behind the Nodes, around the selection if there is one" @click="addFrame">
           <Frame />
+        </button>
+        <button type="button" :class="tool" aria-label="Add Text" title="Add Text: a note in Markdown, with formatting; nothing connects to it" @click="addText">
+          <Type />
         </button>
         <RecordPicker data-testid="add-record" class="ml-1 w-28" label="Add Record" title="Add Record: a Node linked to a Record" @pick="addRecord" />
       </div>
@@ -740,6 +774,16 @@ const tool =
         {{ notice }}
       </span>
       <div role="group" aria-label="Picture and view" :class="group">
+        <button
+          type="button"
+          :class="tool"
+          aria-label="Select by dragging"
+          title="Select by dragging: a drag on the canvas boxes Nodes in. Move the view with the middle button or Space+drag. (Shift+drag boxes them in any time.)"
+          :aria-pressed="boxSelect"
+          @click="boxSelect = !boxSelect"
+        >
+          <SquareDashedMousePointer />
+        </button>
         <button type="button" :class="tool" aria-label="Copy PNG" title="Copy the Diagram as a PNG to the clipboard" :disabled="exporting" @click="copyPng">
           <ClipboardCopy />
         </button>
@@ -769,6 +813,8 @@ const tool =
       :min-zoom="MIN_ZOOM"
       :max-zoom="MAX_ZOOM"
       :delete-key-code="null"
+      :selection-key-code="boxSelect ? true : undefined"
+      :pan-on-drag="boxSelect ? [1] : true"
       :zoom-on-double-click="false"
       :snap-to-grid="snap && dragging"
       :snap-grid="[GRID, GRID]"
@@ -796,8 +842,10 @@ const tool =
     >
       <span class="text-xs text-muted-foreground">Fill</span>
       <FillPicker :current="findNode(menu.ids[0])?.data.fill" @pick="setFill(menu.ids, $event)" />
-      <span class="text-xs text-muted-foreground">Border</span>
-      <BorderPicker @pick="setBorder(menu.ids, $event)" />
+      <template v-if="menuHasBorders()">
+        <span class="text-xs text-muted-foreground">Border</span>
+        <BorderPicker @pick="setBorder(menu.ids, $event)" />
+      </template>
       <template v-if="menuHasNodes()">
         <span class="text-xs text-muted-foreground">Shape</span>
         <ShapePicker :current="menuShape()" @pick="setShape(menu.ids, $event), (menu = null)" />
@@ -836,9 +884,19 @@ const tool =
         </button>
         <RecordPicker label="Link to a Record" @pick="link(menu.ids[0], $event)" />
       </div>
+      <button
+        type="button"
+        role="menuitem"
+        data-testid="delete-nodes"
+        class="mt-1 flex h-6 items-center gap-1 rounded-md border px-2 text-xs text-destructive hover:bg-accent"
+        @click="deleteNodes(menu.ids)"
+      >
+        <Trash2 class="size-3" />
+        {{ menu.ids.length > 1 ? `Delete ${menu.ids.length}` : 'Delete' }}
+      </button>
     </div>
 
-    <EdgeDialog v-if="labelling" :edge="labelling" @save="saveLabel" @cancel="closeEdgeDialog" />
+    <EdgeDialog v-if="labelling" :edge="labelling" @save="saveLabel" @delete="deleteEdge" @cancel="closeEdgeDialog" />
     <EmbedDialog
       v-if="embedPage"
       :title="props.record.title"

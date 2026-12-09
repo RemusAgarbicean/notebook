@@ -1,9 +1,12 @@
 <script setup lang="ts">
 import { Bold, Brackets, Code, Heading, Image, Italic, Link, List, ListChecks, ListOrdered } from 'lucide-vue-next'
+import { computed } from 'vue'
 import { shortcut } from '@/lib/platform'
 
 // The row of formatting buttons above a markdown textarea. It only says which button was pressed.
 export type FormatAction = 'bold' | 'italic' | 'code' | 'link' | 'bullet' | 'number' | 'task' | 'heading' | 'mention' | 'image'
+// `only`: the buttons to show, for a box that can't hold Mentions or Images (a Diagram's Text).
+const props = defineProps<{ only?: FormatAction[] }>()
 defineEmits<{ run: [action: FormatAction] }>()
 
 const BUTTONS: { action: FormatAction; name: string; icon: typeof Bold; key?: string }[] = [
@@ -18,6 +21,8 @@ const BUTTONS: { action: FormatAction; name: string; icon: typeof Bold; key?: st
   { action: 'mention', name: 'Mention a Record', icon: Brackets },
   { action: 'image', name: 'Add an image (or paste or drop one)', icon: Image },
 ]
+
+const shown = computed(() => (props.only ? BUTTONS.filter((b) => props.only!.includes(b.action)) : BUTTONS))
 
 // The bar is one Tab stop; the arrow keys move between its buttons.
 function move(e: KeyboardEvent, by: number) {
@@ -37,7 +42,7 @@ function move(e: KeyboardEvent, by: number) {
   >
     <!-- mousedown is cancelled so a click leaves the focus, and the selection, in the textarea. -->
     <button
-      v-for="(b, i) in BUTTONS"
+      v-for="(b, i) in shown"
       :key="b.action"
       type="button"
       :tabindex="i ? -1 : 0"

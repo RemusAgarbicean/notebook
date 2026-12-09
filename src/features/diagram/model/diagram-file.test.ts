@@ -29,7 +29,7 @@ test('a laid-out file keeps every look: shapes, fills, borders, sizes, Frames, E
     frames: [{ id: 'f', label: 'Procure', fill: 'purple', border: 'dotted', x: -20, y: -40, width: 600, height: 200 }],
     edges: [{ from: 'po', to: 'pay', label: 'yes', arrow: 'both', line: 'dashed', path: 'step', width: 'thick', color: 'blue' }],
   })
-  expect(imported).toMatchObject({ title: 'S2P overview', notes: 'From the **workshop**', counts: { nodes: 2, frames: 1, edges: 1 }, unlinked: [] })
+  expect(imported).toMatchObject({ title: 'S2P overview', notes: 'From the **workshop**', counts: { nodes: 2, frames: 1, texts: 0, edges: 1 }, unlinked: [] })
 
   const canvas = parseCanvas(imported.canvas)
   expect(canvas.snap).toBe(true)
@@ -93,7 +93,7 @@ test('every mistake is reported at once, each with where it is', () => {
     'format: should be "notebook-diagram"',
     'nodes[0].colour: isn\'t a field here. Fields: "id", "label", "shape", "fill", "border", "link", "x", "y", "width", "height"',
     expect.stringMatching(/^nodes\[0\]\.shape: should be one of "rectangle", /),
-    'nodes[1].id: "a" is already the id of another Node or Frame',
+    'nodes[1].id: "a" is already the id of another Node, Frame or Text',
     'nodes[2].label: is required, unless the Node has a link',
     'frames[0].contains[0]: "zz" isn\'t the id of a Node',
     'edges[0].to: "f" is a Frame; Edges join Nodes',
@@ -104,9 +104,33 @@ test('every mistake is reported at once, each with where it is', () => {
   ])
 })
 
+test('Texts come in as Markdown notes, in a column right of a laid-out drawing, and nothing may connect to them', () => {
+  const imported = ok({
+    nodes: [{ id: 'a', label: 'A' }, { id: 'b', label: 'B' }],
+    texts: [
+      { id: 'n1', text: '**Assumptions**\n- one approver ', fill: 'grey' },
+      { id: 'n2', text: 'Second', width: 300 },
+    ],
+    edges: [{ from: 'a', to: 'b' }],
+  })
+  expect(imported.counts).toEqual({ nodes: 2, frames: 0, texts: 2, edges: 1 })
+  const canvas = parseCanvas(imported.canvas)
+  const [a, b, n1, n2] = canvas.nodes
+  expect([n1.type, n1.data, n2.data]).toEqual(['text', { label: '**Assumptions**\n- one approver', fill: 'grey', width: 240 }, { label: 'Second', width: 300 }])
+  expect(n1.position.x).toBeGreaterThan(Math.max(a.position.x, b.position.x) + 80)
+  expect(n2.position).toEqual({ x: n1.position.x, y: expect.any(Number) })
+  expect(n2.position.y).toBeGreaterThan(n1.position.y)
+
+  expect(errors({ nodes: [{ id: 'a', label: 'A' }], texts: [{ id: 't', text: 'x' }], frames: [{ id: 'f', contains: ['t'] }], edges: [{ from: 'a', to: 't' }] })).toEqual([
+    'frames[0].contains[0]: "t" is a Text; a Frame contains Nodes only',
+    'edges[0].to: "t" is a Text; Edges join Nodes',
+  ])
+  expect(errors({ texts: [{ id: 't' }] })).toEqual(['texts[0].text: is required'])
+})
+
 test('positions are all or nothing, and text that is not JSON says so', () => {
   expect(errors({ nodes: [{ id: 'a', label: 'A', x: 0, y: 0 }, { id: 'b', label: 'B' }] })).toEqual([
-    'Positions: give x and y to every Node and Frame, or to none of them and let the import lay them out',
+    'Positions: give x and y to every Node, Frame and Text, or to none of them and let the import lay them out',
   ])
   expect((readDiagramFile('{ nodes: ', none) as { errors: string[] }).errors[0]).toMatch(/^This isn't JSON: /)
   expect(errors({ title: ' ' })).toEqual(["title: can't be empty"])
