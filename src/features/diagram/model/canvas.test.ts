@@ -113,6 +113,8 @@ test('an Edge without stored options has no arrowhead, a thin solid grey line an
   expect(edgeOptions(undefined)).toEqual(plain)
   expect(edgeOptions({})).toEqual(plain)
   expect(edgeOptions({ arrow: 'sideways', dash: 'yes', path: 7, width: 'huge', color: 'toString' })).toEqual(plain)
+  expect(edgeOptions({ color: '#12345' })).toEqual(plain)
+  expect(edgeOptions({ color: '#0f766e' }).color).toBe('#0f766e')
   expect(edgeData(plain as never)).toEqual({})
 })
 

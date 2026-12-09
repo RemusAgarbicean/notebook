@@ -57,7 +57,7 @@ No other fields are allowed, here or in any object below. A misspelled field is 
 | `id` | yes | any non-empty string, unique among all Nodes **and** Frames. Use short readable ids (`"req"`, `"ariba"`). |
 | `label` | yes, unless `link` is given | the text; `\n` starts a new line. Keep it short: about 30 characters a line. |
 | `shape` | no | a shape name from the list below; `"rectangle"` by default |
-| `fill` | no | `"grey"`, `"red"`, `"orange"`, `"green"`, `"blue"` or `"purple"`; no fill by default |
+| `fill` | no | `"grey"`, `"red"`, `"orange"`, `"green"`, `"blue"` or `"purple"`, or any color as `"#rrggbb"`; no fill by default. The palette fills switch shade with the light and dark theme; a `"#rrggbb"` fill stays as given, with black or white text, whichever reads better. Prefer the palette unless the user names a color (a brand color, say). |
 | `border` | no | `"solid"` (default), `"dashed"`, `"dotted"` or `"none"` |
 | `link` | no | `{ "type": "<record type>", "title": "<exact title>" }`: links the Node to a Record already in the Notebook, see below |
 | `width`, `height` | no | size in pixels; leave out to fit the text |
@@ -112,7 +112,7 @@ A Frame is a titled box drawn behind a group of Nodes: a phase, a team, a system
 | `line` | no | `"solid"` (default) or `"dashed"` |
 | `path` | no | `"curved"` (default), `"straight"` or `"step"` (right angles) |
 | `width` | no | `"thin"` (default), `"medium"` or `"thick"` |
-| `color` | no | `"grey"` (default), `"red"`, `"orange"`, `"green"`, `"blue"` or `"purple"` |
+| `color` | no | `"grey"` (default), `"red"`, `"orange"`, `"green"`, `"blue"` or `"purple"`, or any color as `"#rrggbb"` |
 
 A loop or two-way relationship is two Edges, `a → b` and `b → a`: the Notebook draws them side by side. Use `"arrow": "both"` only for a single line that means "both ways at once". Use `"arrow": "none"` with `"line": "dashed"` for loose associations, such as a note pointing at a step.
 
@@ -127,6 +127,6 @@ Either every Node and Frame has `x` and `y`, or none has. Mixing is an error.
 
 - `format`, `version` and `title` are there; no fields beyond the ones above.
 - Every `id` is unique across Nodes and Frames; every Edge `from`/`to` and Frame `contains` names a Node.
-- Every value is spelled exactly as listed (`"diamond"`, not `"decision"`; `"grey"`, not `"gray"`).
+- Every value is spelled exactly as listed (`"diamond"`, not `"decision"`; `"grey"`, not `"gray"`). Custom colors are six-digit hex with a `#` (`"#1d4ed8"`), not names like `"navy"` or short forms like `"#fff"`.
 - Positions: all or none.
 - It is valid JSON: double quotes, no comments, no trailing commas.

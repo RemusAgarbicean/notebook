@@ -1,7 +1,9 @@
 <script setup lang="ts">
-import { reactive } from 'vue'
+import { computed, reactive } from 'vue'
 import ConfirmDialog from '@/components/ui/ConfirmDialog.vue'
-import { EDGE_COLORS, type EdgeOptions } from '@/features/diagram/model/canvas'
+import { Palette } from 'lucide-vue-next'
+import { edgeColor, EDGE_COLORS, type EdgeOptions } from '@/features/diagram/model/canvas'
+import { isCustomColor, type CustomColor } from '@/features/diagram/model/fills'
 
 // The Edge dialog: an Edge's label and how it is drawn. Works on a copy; Save hands it back.
 export type EdgeDraft = { text: string } & EdgeOptions
@@ -17,6 +19,7 @@ const CHOICES = [
   { key: 'width', name: 'Thickness', options: { thin: 'Thin', medium: 'Medium', thick: 'Thick' } },
   { key: 'color', name: 'Color', options: { grey: 'Grey', red: 'Red', orange: 'Orange', green: 'Green', blue: 'Blue', purple: 'Purple' } },
 ] as const
+const custom = computed(() => isCustomColor(draft.color))
 const swatch = (value: string) => ({ background: EDGE_COLORS[value as keyof typeof EDGE_COLORS] })
 </script>
 
@@ -33,6 +36,19 @@ const swatch = (value: string) => ({ background: EDGE_COLORS[value as keyof type
             <span class="sr-only">{{ text }}</span>
           </span>
           <span v-else class="block px-2 py-1 peer-checked:bg-primary peer-checked:text-primary-foreground peer-focus-visible:underline">{{ text }}</span>
+        </label>
+        <!-- Any other color, from the browser's color picker; it starts from the color the Edge has now. -->
+        <label v-if="choice.key === 'color'" title="Any color" class="relative block cursor-pointer px-1.5 py-1 focus-within:underline" :class="{ 'bg-primary': custom }">
+          <span v-if="custom" class="block size-3.5 rounded-full" :style="{ background: draft.color }" />
+          <Palette v-else class="size-3.5 text-muted-foreground" />
+          <input
+            type="color"
+            data-testid="edge-color-custom"
+            aria-label="Any color"
+            class="absolute inset-0 size-full cursor-pointer opacity-0"
+            :value="edgeColor(draft.color)"
+            @input="draft.color = ($event.target as HTMLInputElement).value as CustomColor"
+          />
         </label>
       </span>
     </fieldset>

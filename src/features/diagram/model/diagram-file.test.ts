@@ -24,7 +24,7 @@ test('a laid-out file keeps every look: shapes, fills, borders, sizes, Frames, E
     snap: true,
     nodes: [
       { id: 'po', label: 'PO approved?', shape: 'diamond', fill: 'orange', border: 'dashed', x: 0, y: 0, width: 180, height: 84 },
-      { id: 'pay', label: 'Pay', x: 300, y: 0 },
+      { id: 'pay', label: 'Pay', fill: '#1d4ed8', x: 300, y: 0 },
     ],
     frames: [{ id: 'f', label: 'Procure', fill: 'purple', border: 'dotted', x: -20, y: -40, width: 600, height: 200 }],
     edges: [{ from: 'po', to: 'pay', label: 'yes', arrow: 'both', line: 'dashed', path: 'step', width: 'thick', color: 'blue' }],
@@ -35,7 +35,7 @@ test('a laid-out file keeps every look: shapes, fills, borders, sizes, Frames, E
   expect(canvas.snap).toBe(true)
   expect(canvas.nodes.map((n) => [n.type, n.position, n.data])).toEqual([
     ['node', { x: 0, y: 0 }, { label: 'PO approved?', fill: 'orange', border: 'dashed', shape: 'diamond', width: 180, height: 84 }],
-    ['node', { x: 300, y: 0 }, { label: 'Pay' }],
+    ['node', { x: 300, y: 0 }, { label: 'Pay', fill: '#1d4ed8' }],
     ['frame', { x: -20, y: -40 }, { label: 'Procure', fill: 'purple', border: 'dotted', width: 600, height: 200 }],
   ])
   expect(canvas.edges[0]).toMatchObject({ source: '1', target: '2', label: 'yes' })
@@ -98,6 +98,9 @@ test('every mistake is reported at once, each with where it is', () => {
     'frames[0].contains[0]: "zz" isn\'t the id of a Node',
     'edges[0].to: "f" is a Frame; Edges join Nodes',
     'edges[0].arrow: should be one of "none", "end", "both"',
+  ])
+  expect(errors({ nodes: [{ id: 'a', label: 'A', fill: 'navy' }] })).toEqual([
+    'nodes[0].fill: should be one of "grey", "red", "orange", "green", "blue", "purple", or a color as "#rrggbb"',
   ])
 })
 
