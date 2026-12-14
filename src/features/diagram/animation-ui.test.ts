@@ -9,6 +9,7 @@ import { addToSlot } from '@/core/relations'
 import { RELATION_SLOTS } from '@/core/relation-slots'
 import { memoryFolder, memoryStorage } from '@/core/storage-memory'
 import { parseCanvas } from './model/canvas'
+import { readDiagramFile } from './model/diagram-file'
 
 let app: VueWrapper
 let id: number
@@ -182,4 +183,31 @@ test('an Attached Diagram with an Animation can be played where it is attached',
   expect(preview.findAll('[data-testid="diagram-node"]').every((n) => !(n.attributes('style') ?? '').includes('opacity'))).toBe(true)
   expect(preview.find('[aria-label="Play"]').exists()).toBe(true)
   current.value = null
+})
+
+test('Export Diagram file downloads the Diagram, its Animation included, as a file that imports back', async () => {
+  updateRecord('diagram', id, { canvas: JSON.stringify({ ...CANVAS, animation: [{ id: '1', target: { kind: 'edge', id: '1' }, effect: 'flow' }] }) })
+  const files: { name: string; blob: Blob }[] = []
+  const [realClick, realUrl] = [HTMLAnchorElement.prototype.click, URL.createObjectURL]
+  let blob: Blob | null = null
+  URL.createObjectURL = (b: Blob) => ((blob = b), 'blob:x')
+  HTMLAnchorElement.prototype.click = function () {
+    files.push({ name: this.download, blob: blob! })
+  }
+  try {
+    await open()
+    await button('Export Diagram file').trigger('click')
+    expect(files.map((f) => f.name)).toEqual(['Purchase.json'])
+    const file = JSON.parse(await files[0].blob.text())
+    expect(file).toMatchObject({
+      format: 'notebook-diagram',
+      title: 'Purchase',
+      edges: [{ id: 'request-approve', from: 'request', to: 'approve', arrow: 'none' }],
+      animation: [{ target: 'request-approve', effect: 'flow' }],
+    })
+    expect(readDiagramFile(JSON.stringify(file), () => undefined)).toMatchObject({ counts: { nodes: 2, edges: 1, cues: 1 } })
+  } finally {
+    HTMLAnchorElement.prototype.click = realClick
+    URL.createObjectURL = realUrl
+  }
 })

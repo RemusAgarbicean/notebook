@@ -30,7 +30,8 @@ A Diagram file is one JSON object that describes a whole Diagram: its Nodes, Fra
   "frames": [],
   "texts": [],
   "dividers": [],
-  "edges": []
+  "edges": [],
+  "animation": []
 }
 ```
 
@@ -47,6 +48,7 @@ A Diagram file is one JSON object that describes a whole Diagram: its Nodes, Fra
 | `texts` | no | list of Texts |
 | `dividers` | no | list of Dividers |
 | `edges` | no | list of Edges |
+| `animation` | no | the Animation: Cues and Pauses that play the Diagram step by step, see Animation |
 
 No other fields are allowed, here or in any object below. A misspelled field is an error, not ignored.
 
@@ -130,6 +132,7 @@ A Divider is a straight line on its own, to separate parts of a Diagram: phases,
 
 | Field | Required | Value |
 |---|---|---|
+| `id` | no | only to animate it: a Cue names it by this id, unique among everything with an id |
 | `x1`, `y1` | yes | one end, in pixels |
 | `x2`, `y2` | yes | the other end |
 | `line`, `width`, `color` | no | as for Edges: `solid` or `dashed`; `thin`, `medium` or `thick`; a palette color or `#rrggbb` |
@@ -142,6 +145,7 @@ A Divider is a straight line on its own, to separate parts of a Diagram: phases,
 
 | Field | Required | Value |
 |---|---|---|
+| `id` | no | only to animate it: a Cue names it by this id, unique among everything with an id |
 | `from`, `to` | yes | Node ids (not Frames). The arrow points at `to`. |
 | `label` | no | short text on the line |
 | `arrow` | no | `"end"` (default), `"both"` or `"none"` |
@@ -151,6 +155,45 @@ A Divider is a straight line on its own, to separate parts of a Diagram: phases,
 | `color` | no | `"grey"` (default), `"red"`, `"orange"`, `"green"`, `"blue"` or `"purple"`, or any color as `"#rrggbb"` |
 
 A loop or two-way relationship is two Edges, `a → b` and `b → a`: the Notebook draws them side by side. Use `"arrow": "both"` only for a single line that means "both ways at once". Use `"arrow": "none"` with `"line": "dashed"` for loose associations, such as a note pointing at a step.
+
+## Animation
+
+An Animation makes a process unfold: Nodes appear in order, a path lights up, a token travels along an Edge. It is a list of **Cues** (one Effect on one Node, Frame, Text, Divider or Edge) and **Pauses**. Played straight through, the Cues just run; presented, playback stops at each Pause until the next click, so each stretch between Pauses is a Step. Add an Animation only when the user asks for one (to animate, present or walk through a process).
+
+```json
+"animation": [
+  { "target": "req", "effect": "appear" },
+  { "target": "req-approve", "effect": "appear" },
+  { "target": "approve", "effect": "appear", "start": "with", "variant": "grow" },
+  { "pause": true },
+  { "target": "req-approve", "effect": "token", "repeat": "end", "color": "orange" },
+  { "target": "approve", "effect": "color", "color": "green", "delay": 0.5 }
+]
+```
+
+| Field | Required | Value |
+|---|---|---|
+| `target` | yes | the `id` of a Node, Frame, Text, Divider or Edge. Give an Edge or Divider an `id` to animate it. |
+| `effect` | yes | see the table below |
+| `start` | no | `"after"` (default: when the Cue before it ends), `"with"` (when the Cue before it starts) or a number: seconds from the start of its Step |
+| `delay` | no | seconds to wait after `start`; 0 by default |
+| `duration` | no | seconds it runs; each Effect has its own default (about 0.5). For `"repeat": "end"`, the length of one round. |
+| `easing` | no | `"in-out"` (default), `"linear"`, `"in"` or `"out"` |
+| `variant`, `color`, `scale`, `width`, `repeat` | no | the Effect's options, below; only the Effects listed take them |
+
+| Effect | On | Options |
+|---|---|---|
+| `appear` | all | `variant`: `"fade"` (default) or `"grow"` for Nodes, Frames and Texts; `"draw"` (default: the line traces itself from `from` to `to`) or `"fade"` for Edges. Hidden until it runs. |
+| `disappear` | all | `variant` as for `appear` (`"grow"` shrinks it away; `"draw"` erases an Edge) |
+| `color` | all | `color`: a Node fill (palette or `"#rrggbb"`) for Nodes, Frames and Texts; a line color for Edges and Dividers. It keeps the color. |
+| `size` | Nodes, Frames, Texts | `scale`: how big, 1 being its own size (default 1.25). It keeps the size. |
+| `pulse` | Nodes, Frames, Texts | `repeat`: how many swells (default 2), or `"end"` |
+| `glow` | Nodes, Frames, Texts | `color`: a line color (default `"orange"`); glows for its duration |
+| `thickness` | Edges | `width`: `"thin"`, `"medium"` or `"thick"` (default). It keeps the width. |
+| `flow` | Edges | `repeat`: `"end"` (default: dashes move along it from then on) or a number of rounds |
+| `token` | Edges | `repeat`: how many trips (default 1) or `"end"`; `color`: a line color, the Edge's own by default |
+
+Dividers take only `appear`, `disappear` and `color`. A Pause is `{ "pause": true }` and nothing else. Typical pattern for a process: each step appears after the one before, the Edge leading to it draws on first, and a Pause sits after each stage so the presenter can talk.
 
 ## Positions
 
@@ -165,4 +208,5 @@ Either every Node, Frame and Text has `x` and `y`, or none has. Mixing is an err
 - Every `id` is unique across Nodes, Frames and Texts; every Edge `from`/`to` and Frame `contains` names a Node (not a Frame or Text).
 - Every value is spelled exactly as listed (`"diamond"`, not `"decision"`; `"grey"`, not `"gray"`). Custom colors are six-digit hex with a `#` (`"#1d4ed8"`), not names like `"navy"` or short forms like `"#fff"`.
 - Positions: all or none.
+- Every Cue's `target` is an id in the file; Edges and Dividers that are animated have an `id`; each option is one its Effect takes.
 - It is valid JSON: double quotes, no comments, no trailing commas.

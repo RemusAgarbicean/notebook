@@ -20,7 +20,7 @@ import {
   AlignVerticalDistributeCenter,
   Grid3x3,
 } from 'lucide-vue-next'
-import { ArrowDown, ArrowRight, Clapperboard, ClipboardCopy, CodeXml, Frame, ImageDown, Maximize2, Minimize2, Moon, Presentation, Redo2, SeparatorHorizontal, SquareDashedMousePointer, SquareMenu, SquarePlus, Sun, Trash2, Type, Undo2, Unlink } from 'lucide-vue-next'
+import { ArrowDown, ArrowRight, Clapperboard, FileDown, ClipboardCopy, CodeXml, Frame, ImageDown, Maximize2, Minimize2, Moon, Presentation, Redo2, SeparatorHorizontal, SquareDashedMousePointer, SquareMenu, SquarePlus, Sun, Trash2, Type, Undo2, Unlink } from 'lucide-vue-next'
 import { computed, effect, nextTick, onBeforeUnmount, ref, shallowRef, useTemplateRef } from 'vue'
 import { focusable, vDialog } from '@/components/ui/dialog'
 import { vTooltips } from '@/components/ui/tooltip'
@@ -52,6 +52,7 @@ import {
 import { edgeTypes, nodeTypes } from './flow-types'
 import { embedHtml } from '@/features/diagram/model/embed'
 import { embedSchedule, type EmbedPlayback } from '@/features/diagram/model/embed-animation'
+import { writeDiagramFile } from '@/features/diagram/model/diagram-file'
 import { useDiagramExport, type ExportTheme } from '@/features/diagram/composables/useDiagramExport'
 import { useNotice } from '@/features/diagram/composables/useNotice'
 import EdgeDialog, { type EdgeDraft } from './EdgeDialog.vue'
@@ -763,6 +764,13 @@ const embedPage = computed(() => {
     : undefined
   return embedHtml(props.record.title, svg, theme, animated)
 })
+// The Diagram as a Diagram file, which Import a Diagram reads back as it is: to keep, share or hand to an agent.
+function exportFile() {
+  const file = writeDiagramFile(props.record.title, String(props.record.notes ?? ''), parseCanvas(snapshot()), (type, id) => getRecord(type, id)?.title)
+  const url = URL.createObjectURL(new Blob([JSON.stringify(file, null, 2)], { type: 'application/json' }))
+  Object.assign(document.createElement('a'), { href: url, download: `${props.record.title}.json` }).click()
+  setTimeout(() => URL.revokeObjectURL(url), 10_000)
+}
 // A refused clipboard leaves the dialog open, so the code can still be selected and copied by hand.
 const CLIPBOARD_REFUSED = "The clipboard isn't available here: select the code and copy it"
 function embedCopied() {
@@ -902,6 +910,15 @@ const tool =
         </button>
         <button type="button" :class="tool" aria-label="Export PNG" title="Export PNG: download the Diagram as a picture" :disabled="exporting" @click="exportPng(pngTheme)">
           <ImageDown />
+        </button>
+        <button
+          type="button"
+          :class="tool"
+          aria-label="Export Diagram file"
+          title="Export Diagram file: the whole Diagram as JSON, its Animation included, to import again or hand to an agent"
+          @click="exportFile"
+        >
+          <FileDown />
         </button>
         <button
           type="button"
