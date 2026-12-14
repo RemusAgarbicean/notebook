@@ -21,6 +21,26 @@ const props = defineProps<{
   docked: boolean
 }>()
 const picked = defineModel<string | null>('picked', { required: true })
+/** How tall it is, in pixels; its top edge drags it, or the arrow keys on that edge. */
+const height = defineModel<number>('height', { default: 224 })
+const [MIN_HEIGHT, MAX_HEIGHT] = [120, 640]
+const clampHeight = (h: number) => Math.round(Math.min(MAX_HEIGHT, Math.max(MIN_HEIGHT, h)))
+function resizeDrag(e: PointerEvent) {
+  if (e.button !== 0) return
+  e.preventDefault()
+  const [y0, h0] = [e.clientY, height.value]
+  const to = (m: PointerEvent) => (height.value = clampHeight(h0 + y0 - m.clientY))
+  const up = () => (removeEventListener('pointermove', to), removeEventListener('pointerup', up))
+  addEventListener('pointermove', to)
+  addEventListener('pointerup', up)
+}
+function resizeKey(e: KeyboardEvent) {
+  const by = { ArrowUp: 1, ArrowDown: -1 }[e.key]
+  if (!by) return
+  e.preventDefault()
+  e.stopPropagation()
+  height.value = clampHeight(height.value + by * (e.shiftKey ? 80 : 20))
+}
 const emit = defineEmits<{
   update: [animation: Animation]
   select: [target: Target]
@@ -191,7 +211,22 @@ const kbd = 'rounded border bg-muted px-1 py-0.5 font-sans text-[10px]'
 </script>
 
 <template>
-  <section ref="section" data-testid="animation-timeline" aria-label="Animation timeline" tabindex="-1" class="relative flex h-56 shrink-0 flex-col border-t text-xs outline-none" @keydown="onKey">
+  <section ref="section" data-testid="animation-timeline" aria-label="Animation timeline" tabindex="-1" class="relative flex shrink-0 flex-col border-t text-xs outline-none" :style="{ height: `${height}px` }" @keydown="onKey">
+    <!-- The top edge: drag it, or use ↑ and ↓ on it, to make the timeline taller or shorter. -->
+    <div
+      data-testid="timeline-resize"
+      role="separator"
+      aria-orientation="horizontal"
+      aria-label="Timeline height"
+      :aria-valuenow="height"
+      :aria-valuemin="MIN_HEIGHT"
+      :aria-valuemax="MAX_HEIGHT"
+      tabindex="0"
+      title="Drag to resize the timeline (or ↑ ↓)"
+      class="absolute inset-x-0 -top-1 z-30 h-2 cursor-ns-resize outline-none hover:bg-primary/30 focus-visible:bg-primary/40"
+      @pointerdown="resizeDrag"
+      @keydown="resizeKey"
+    />
     <div role="toolbar" aria-label="Playback" class="flex flex-wrap items-center gap-x-3 gap-y-1 border-b px-2 py-1">
       <div class="flex items-center">
         <button type="button" :class="tool" aria-label="To the start" title="To the start (Home)" @click="player.toStart()"><SkipBack /></button>

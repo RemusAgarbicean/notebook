@@ -58,7 +58,7 @@ import type { TargetType } from './AnimationTimeline.vue'
 import CurveEditor from './CurveEditor.vue'
 import FillPicker from './FillPicker.vue'
 
-// The Animate dock, a card at the right of the drawing while the timeline is open, beside it rather than over it. Its Effects tab offers every
+// The Animate dock, a card floating at the right of the drawing while the timeline is open; the canvas shows around it. Its Effects tab offers every
 // Effect, grouped, for what is selected on the canvas; its Cue tab holds all the settings of the Cue picked in the
 // timeline, its curve among them. Adding an Effect picks the new Cue and turns to its settings.
 
@@ -197,7 +197,7 @@ const heading = 'text-[11px] font-semibold uppercase tracking-wide text-muted-fo
   <aside
     data-testid="animation-dock"
     aria-label="Animate"
-    class="my-2 mr-2 flex w-80 shrink-0 flex-col overflow-hidden rounded-lg border bg-popover text-xs text-popover-foreground shadow-lg"
+    class="absolute top-2 right-2 bottom-2 z-10 flex w-80 flex-col overflow-hidden rounded-lg border bg-popover text-xs text-popover-foreground shadow-lg"
   >
     <div class="flex items-center gap-1 border-b px-2 py-1.5">
       <div role="tablist" aria-label="Animate" class="flex flex-1 gap-1">
@@ -222,7 +222,7 @@ const heading = 'text-[11px] font-semibold uppercase tracking-wide text-muted-fo
     </div>
 
     <!-- The Effects: grouped tiles; those the selection can't take are dimmed, so all of them can be found. -->
-    <div v-if="tab === 'effects'" role="tabpanel" class="flex min-h-0 flex-1 flex-col gap-2 overflow-auto p-2">
+    <div v-if="tab === 'effects'" role="tabpanel" class="flex min-h-0 flex-1 flex-col gap-2 overflow-auto p-2 [&>*]:shrink-0">
       <p class="text-muted-foreground" data-testid="dock-selection">
         <template v-if="selection.length === 1">For <span class="font-medium text-foreground">{{ name(selection[0]) }}</span></template>
         <template v-else-if="selection.length">For the {{ selection.length }} selected; they run together</template>
@@ -261,7 +261,7 @@ const heading = 'text-[11px] font-semibold uppercase tracking-wide text-muted-fo
     </div>
 
     <!-- The picked Cue: what, when, how it moves, and its Effect's own settings. -->
-    <div v-else-if="cue" ref="curve" role="tabpanel" data-testid="cue-settings" class="flex min-h-0 flex-1 flex-col gap-2 overflow-auto p-2">
+    <div v-else-if="cue" ref="curve" role="tabpanel" data-testid="cue-settings" class="flex min-h-0 flex-1 flex-col gap-2 overflow-auto p-2 [&>*]:shrink-0">
       <button type="button" class="flex items-center gap-1 truncate text-left text-sm font-medium hover:underline" title="Select it on the canvas" @click="cue.target.kind !== 'view' && emit('select', cue.target)">
         <component :is="ICONS[cue.effect]" class="size-4 shrink-0 text-primary" />
         {{ cue.target.kind === 'view' ? 'Caption' : name(cue.target) }}
@@ -327,9 +327,9 @@ const heading = 'text-[11px] font-semibold uppercase tracking-wide text-muted-fo
         <textarea
           v-if="cue.effect !== 'token'"
           data-testid="cue-text"
-          rows="3"
+          rows="4"
           :value="cue.text"
-          class="rounded-md border bg-background p-2 text-xs"
+          class="min-h-24 resize-y rounded-md border bg-background p-2 text-xs leading-snug"
           placeholder="What happens here"
           @change="change({ text: ($event.target as HTMLTextAreaElement).value })"
         />
