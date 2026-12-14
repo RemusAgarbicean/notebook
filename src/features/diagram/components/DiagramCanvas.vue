@@ -75,6 +75,8 @@ import { record, redo, startHistory, undo } from '@/features/diagram/model/undo'
 import { parseAnimation, prune, resolve, storedAnimation, type Animation, type Target } from '@/features/diagram/model/animation'
 import { prefersReducedMotion, provideAnimationLook, usePlayer } from '@/features/diagram/composables/animation-player'
 import AnimationTimeline, { type TargetType } from './AnimationTimeline.vue'
+import AnimationDock from './AnimationDock.vue'
+import AnimationCaptions from './AnimationCaptions.vue'
 import DiagramPresentation from './DiagramPresentation.vue'
 
 // The Record page is keyed by Record, so this mounts once per opened Diagram.
@@ -137,8 +139,17 @@ const exists = (t: Target) => (t.kind === 'node' ? !!findNode(t.id) : !!findEdge
 const kept = () => storedAnimation(prune(animation.value, exists))
 const schedule = computed(() => resolve(animation.value, exists, { reduced: prefersReducedMotion() }))
 const player = usePlayer(schedule)
-provideAnimationLook(player.frame)
+provideAnimationLook(player.frame, computed(() => schedule.value.styles))
 const showTimeline = ref(false)
+// The Animate dock beside the drawing while the timeline is open, and the Cue or Pause picked in both.
+const showDock = ref(true)
+const picked = ref<string | null>(null)
+const dock = useTemplateRef('dock')
+function toDock(at: 'effects' | 'curve' | 'show') {
+  showDock.value = true
+  nextTick(() => (at === 'effects' ? dock.value?.focusEffects() : at === 'curve' ? dock.value?.focusCurve() : undefined))
+}
+const isDivider = (id: string) => findNode(id)?.type === DIVIDER_TYPE
 const presenting = shallowRef<{ nodes: Node[]; edges: Edge[]; animation: Animation } | null>(null)
 function toggleTimeline() {
   showTimeline.value = !showTimeline.value
@@ -194,7 +205,7 @@ onPaneReady(() => {
   setEdges(saved.edges)
   setViewport(saved.viewport)
   snap.value = !!saved.snap
-  animation.value = parseAnimation(saved.animation)
+  animation.value = parseAnimation(saved.animation, isDivider)
   last = seen = snapshot()
   history.value = startHistory((shown = content()))
   gestures.value = 0
@@ -302,7 +313,7 @@ function travel(step: typeof undo) {
   const { nodes, edges, animation: cues } = parseCanvas(to.present)
   setNodes(nodes)
   setEdges(edges)
-  animation.value = parseAnimation(cues)
+  animation.value = parseAnimation(cues, isDivider)
   keepFocus()
 }
 
@@ -949,30 +960,49 @@ const tool =
       </div>
     </div>
 
-    <VueFlow
-      :id="flowId"
-      :node-types="nodeTypes"
-      :edge-types="edgeTypes"
-      :min-zoom="MIN_ZOOM"
-      :max-zoom="MAX_ZOOM"
-      :delete-key-code="null"
-      :selection-key-code="boxSelect ? true : undefined"
-      :pan-on-drag="boxSelect ? [1] : true"
-      :zoom-on-double-click="false"
-      :snap-to-grid="snap && dragging"
-      :nodes-draggable="!player.playing.value"
-      :snap-grid="[GRID, GRID]"
-      tabindex="-1"
-      class="flex-1 outline-none"
-      @keydown="onCanvasKey"
-      @keydown.capture="onNudge"
-      @dblclick="onDoubleClick"
-      @pointerdown.capture="onCanvasPointerDown"
-    >
-      <Background :gap="GRID" />
-      <Controls :fit-view-params="FIT" />
-      <MiniMap pannable zoomable :width="120" :height="80" />
-    </VueFlow>
+    <!-- The drawing, with the Captions over it, and the Animate dock beside it, so the drawing keeps its room. -->
+    <div class="flex min-h-0 flex-1">
+      <div class="relative flex min-w-0 flex-1">
+        <VueFlow
+          :id="flowId"
+          :node-types="nodeTypes"
+          :edge-types="edgeTypes"
+          :min-zoom="MIN_ZOOM"
+          :max-zoom="MAX_ZOOM"
+          :delete-key-code="null"
+          :selection-key-code="boxSelect ? true : undefined"
+          :pan-on-drag="boxSelect ? [1] : true"
+          :zoom-on-double-click="false"
+          :snap-to-grid="snap && dragging"
+          :nodes-draggable="!player.playing.value"
+          :snap-grid="[GRID, GRID]"
+          tabindex="-1"
+          class="flex-1 outline-none"
+          @keydown="onCanvasKey"
+          @keydown.capture="onNudge"
+          @dblclick="onDoubleClick"
+          @pointerdown.capture="onCanvasPointerDown"
+        >
+          <Background :gap="GRID" />
+          <Controls :fit-view-params="FIT" />
+          <MiniMap pannable zoomable :width="120" :height="80" />
+        </VueFlow>
+        <AnimationCaptions />
+      </div>
+      <AnimationDock
+        v-if="showTimeline && showDock"
+        ref="dock"
+        v-model:picked="picked"
+        :animation="animation"
+        :schedule="schedule"
+        :selection="selectedTargets"
+        :name="targetName"
+        :type="targetType"
+        @update="animation = $event"
+        @select="selectTarget"
+        @close="showDock = false"
+      />
+    </div>
 
     <div
       v-if="menu"
@@ -1057,12 +1087,13 @@ const tool =
       v-if="showTimeline"
       :animation="animation"
       :schedule="schedule"
+      v-model:picked="picked"
       :player="player"
-      :selection="selectedTargets"
       :name="targetName"
-      :type="targetType"
+      :docked="showDock"
       @update="animation = $event"
       @select="selectTarget"
+      @dock="toDock"
     />
     <DiagramPresentation v-if="presenting" :title="props.record.title" :canvas="presenting" @close="presenting = null" />
 

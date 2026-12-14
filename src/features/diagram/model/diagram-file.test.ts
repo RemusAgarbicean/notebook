@@ -164,6 +164,16 @@ test('positions are all or nothing, and text that is not JSON says so', () => {
 // Tests run from the repository's root.
 const skill = (name: string) => readFileSync(`skills/notebook-diagram/${name}`, 'utf8')
 
+test('the animated example imports cleanly: every Cue read, Captions over the view, its last Step looping', () => {
+  const imported = readDiagramFile(skill('example-animated.json'), none) as ImportedDiagram
+  if ('errors' in imported) throw new Error((imported as { errors: string[] }).errors.join('\n'))
+  const file = JSON.parse(skill('example-animated.json'))
+  const animation = parseCanvas(imported.canvas).animation as { target?: { kind: string }; pause?: boolean; loop?: boolean }[]
+  expect(animation).toHaveLength(file.animation.length)
+  expect(animation.filter((c) => c.target?.kind === 'view')).toHaveLength(4)
+  expect(animation.at(-1)).toMatchObject({ pause: true, loop: true })
+})
+
 test('the example in the agent skill imports cleanly, its Animation too, laid out with no two Nodes on top of each other', () => {
   const imported = readDiagramFile(skill('example.json'), none) as ImportedDiagram
   expect(imported).not.toHaveProperty('errors')
@@ -254,10 +264,10 @@ test('every mistake in an Animation is reported, each with where it is', () => {
   ).toEqual([
     'edges[1].id: "a" is already the id of another Node',
     'animation[0].target: "zz" isn\'t the id of a Node, Frame, Text, Divider or Edge',
-    'animation[1].effect: "flow" doesn\'t apply to a Node; it can take "appear", "disappear", "color", "size", "pulse", "glow"',
+    'animation[1].effect: "flow" doesn\'t apply to a Node; it can take "appear", "disappear", "color", "size", "pulse", "glow", "shake", "bounce", "spin", "blink", "spotlight", "move", "callout"',
     expect.stringMatching(/^animation\[2\]\.effect: should be one of "appear"/),
-    'animation[3].scale: is for "size" only',
     'animation[3].variant: should be one of "draw", "fade"',
+    'animation[3].scale: is for "size", "token" only',
     'animation[4].start: should be "after", "with" or a number of seconds from the start of its Step',
     "animation[4].delay: can't be less than 0",
     'animation[4].duration: should be more than 0',
@@ -265,6 +275,50 @@ test('every mistake in an Animation is reported, each with where it is', () => {
     expect.stringMatching(/^animation\[5\]\.color: should be one of "grey", "red"/),
     'animation[6].effect: is required',
     'animation[7].pause: should be true',
+  ])
+})
+
+test('the new options: each checked, a Caption names no target, a curve of its own, a looping Pause', () => {
+  expect(
+    errors({
+      nodes: [{ id: 'a', label: 'A' }, { id: 'b', label: 'B' }],
+      edges: [{ id: 'e', from: 'a', to: 'b' }],
+      animation: [
+        { target: 'e', effect: 'token', symbol: 'heart', count: 40, reverse: 'yes' },
+        { target: 'a', effect: 'caption', text: 'Hi' },
+        { effect: 'caption', place: 'left' },
+        { target: 'a', effect: 'spotlight', dim: 2, easing: [2, 0, 1, 1] },
+        { target: 'a', effect: 'move', dx: 'far', turns: 2 },
+        { pause: true, loop: 'on' },
+      ],
+    }),
+  ).toEqual([
+    expect.stringMatching(/^animation\[0\]\.symbol: should be one of "dot"/),
+    'animation[0].count: should be a whole number from 1 to 12',
+    'animation[0].reverse: should be true or false',
+    'animation[1].target: is not for a Caption, which shows over the whole view',
+    'animation[2].place: should be one of "bottom", "top"',
+    expect.stringMatching(/^animation\[3\]\.easing: should be one of "in-out".*\[x1, y1, x2, y2\]/),
+    'animation[3].dim: should be a number from 0 (the rest hidden) to 1 (not dimmed)',
+    'animation[4].turns: is for "spin" only',
+    'animation[4].dx: should be a number of pixels',
+    'animation[5].loop: should be true or false',
+  ])
+  const imported = ok({
+    nodes: [{ id: 'a', label: 'A', x: 0, y: 0 }],
+    dividers: [{ id: 'line', x1: 0, y1: 0, x2: 100, y2: 0 }],
+    animation: [
+      { effect: 'caption', text: 'Requests come in', place: 'top', hold: true },
+      { target: 'a', effect: 'callout', text: 'Checked here', easing: [0.2, 1.4, 0.6, 1] },
+      { target: 'line', effect: 'color', color: 'grey' },
+      { pause: true, loop: true },
+    ],
+  })
+  expect(parseCanvas(imported.canvas).animation).toEqual([
+    { id: '1', target: { kind: 'view', id: 'view' }, effect: 'caption', text: 'Requests come in', place: 'top', hold: true },
+    { id: '2', target: { kind: 'node', id: '1' }, effect: 'callout', easing: [0.2, 1.4, 0.6, 1], text: 'Checked here' },
+    { id: '3', target: { kind: 'node', id: '2' }, effect: 'color', color: 'grey' },
+    { id: '4', pause: true, loop: true },
   ])
 })
 

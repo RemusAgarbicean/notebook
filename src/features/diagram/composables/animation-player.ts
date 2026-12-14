@@ -1,7 +1,7 @@
 import { computed, inject, onBeforeUnmount, provide, ref, shallowRef, watch, type InjectionKey, type Ref, type ShallowRef } from 'vue'
 import { sample } from '@/features/diagram/model/animation-runtime'
 import { stepAt, steps as stepsOf, type Schedule } from '@/features/diagram/model/animation'
-import type { Look } from '@/features/diagram/model/animation-look'
+import { spotlit, type Look, type Styles } from '@/features/diagram/model/animation-look'
 
 // Plays a Schedule: a clock that moves through it, and the look of every animated Node and Edge at its time.
 // The Diagram's components read that look through `useAnimationLook`; while nothing plays it is null and they look as stored.
@@ -9,15 +9,29 @@ import type { Look } from '@/features/diagram/model/animation-look'
 export type Frame = Record<string, Look>
 export type PlayMode = 'continuous' | 'stepping'
 
-const FRAME: InjectionKey<ShallowRef<Frame | null>> = Symbol('animation frame')
+type Shown = { frame: ShallowRef<Frame | null>; styles: Readonly<Ref<Styles>> }
+const FRAME: InjectionKey<Shown> = Symbol('animation frame')
 
-/** Hands the frame to the Nodes and Edges drawn inside the calling component. */
-export const provideAnimationLook = (frame: ShallowRef<Frame | null>) => provide(FRAME, frame)
+/** Hands the frame, and the Cues' styles, to the Nodes and Edges drawn inside the calling component. */
+export const provideAnimationLook = (frame: ShallowRef<Frame | null>, styles: Readonly<Ref<Styles>>) => provide(FRAME, { frame, styles })
 
-/** The look of one target ('n:<id>' or 'e:<id>') now; undefined while nothing plays or nothing animates it. */
+/**
+ * How one target ('n:<id>' or 'e:<id>') is animated now: its look (undefined while nothing plays or nothing animates it),
+ * the Cues' styles, and how visible the Spotlights on now leave it.
+ */
 export function useAnimationLook(key: () => string) {
-  const frame = inject(FRAME, shallowRef(null))
-  return computed(() => frame.value?.[key()])
+  const { frame, styles } = inject(FRAME, { frame: shallowRef(null), styles: ref({}) })
+  return {
+    look: computed(() => frame.value?.[key()]),
+    styles,
+    lit: computed(() => spotlit(frame.value, styles.value, key())),
+  }
+}
+
+/** The view's look now, for its Captions. */
+export function useViewLook() {
+  const { frame, styles } = inject(FRAME, { frame: shallowRef(null), styles: ref({}) })
+  return { look: computed(() => frame.value?.['v:view']), styles }
 }
 
 /** Whether the viewer asked for less motion. */
@@ -36,6 +50,10 @@ export function usePlayer(schedule: Readonly<Ref<Schedule>>) {
   const loop = ref(false)
   // Seconds spent waiting since the time last jumped: the clock for what repeats runs that much ahead.
   const idle = ref(0)
+  /** Waiting at a Pause that loops: the Step before it plays over and over until `next`. */
+  const looping = ref(false)
+  // The Step that loops, as [start, end].
+  let span: [number, number] = [0, 0]
   const frame = shallowRef<Frame | null>(null)
 
   const total = computed(() => schedule.value.total)
@@ -56,13 +74,18 @@ export function usePlayer(schedule: Readonly<Ref<Schedule>>) {
     raf = 0
     const dt = last ? Math.min(0.1, (now - last) / 1000) : 0
     last = now
-    if (playing.value) {
+    if (playing.value || looping.value) {
       let t = time.value + dt
-      if (t >= stopAt) {
+      if (looping.value) {
+        // Round the Step again, from its start, each time it reaches its Pause.
+        const [start, end] = span
+        if (t >= end) t = end > start ? start + ((t - start) % (end - start)) : end
+      } else if (t >= stopAt) {
         if (mode.value === 'continuous' && loop.value && stopAt >= total.value && total.value > 0) t = 0
         else {
           t = stopAt
           playing.value = false
+          if (loopsAt(t)) t = startLoop(t)
         }
       }
       time.value = t
@@ -78,9 +101,22 @@ export function usePlayer(schedule: Readonly<Ref<Schedule>>) {
   }
   onBeforeUnmount(() => cancelAnimationFrame(raf))
 
+  const pauseIndex = (t: number) => schedule.value.pauses.findIndex((p) => Math.abs(p - t) < 1e-6)
+  /** Whether playback, stepping, waits at `t` on a Pause that loops its Step. */
+  function loopsAt(t: number) {
+    const at = pauseIndex(t)
+    return mode.value === 'stepping' && at >= 0 && !!schedule.value.loops?.[at]
+  }
+  /** Starts the rounds of the Step that ends at the Pause at `t`; gives the time they start from. */
+  function startLoop(t: number) {
+    span = steps.value[pauseIndex(t)] ?? [t, t]
+    looping.value = true
+    return span[0]
+  }
   const nextPause = (from: number) => (mode.value === 'stepping' ? (schedule.value.pauses.find((p) => p > from + 1e-6) ?? total.value) : total.value)
 
   function play() {
+    if (looping.value) return next()
     if (time.value >= total.value - 1e-6) seek(0)
     active.value = true
     stopAt = nextPause(time.value)
@@ -89,12 +125,14 @@ export function usePlayer(schedule: Readonly<Ref<Schedule>>) {
   }
   function pause() {
     playing.value = false
+    looping.value = false
   }
   /** Shows the Diagram as it is at `t`, paused. */
   function seek(t: number) {
     time.value = Math.max(0, Math.min(t, total.value))
     idle.value = 0
     playing.value = false
+    looping.value = false
     active.value = true
     draw()
     run()
@@ -104,7 +142,17 @@ export function usePlayer(schedule: Readonly<Ref<Schedule>>) {
    * While a Step still plays, it finishes it at once instead, as a click does in a slide show.
    */
   function next() {
-    if (playing.value) return seek(Math.min(stopAt, total.value))
+    if (playing.value) {
+      seek(Math.min(stopAt, total.value))
+      // Finished at once, a Step that loops starts its rounds.
+      if (loopsAt(time.value)) (time.value = startLoop(time.value)), run()
+      return
+    }
+    if (looping.value) {
+      // On from the looping Step's Pause.
+      looping.value = false
+      time.value = span[1]
+    }
     if (time.value >= total.value - 1e-6) return
     active.value = true
     stopAt = schedule.value.pauses.find((p) => p > time.value + 1e-6) ?? total.value
@@ -119,11 +167,12 @@ export function usePlayer(schedule: Readonly<Ref<Schedule>>) {
   /** The Diagram as stored again. */
   function stop() {
     playing.value = false
+    looping.value = false
     active.value = false
     time.value = 0
     idle.value = 0
   }
-  return { time, playing, active, mode, loop, total, steps, step, frame, play, pause, seek, next, previous, stop, toStart: () => seek(0), toEnd: () => seek(total.value) }
+  return { time, playing, looping, active, mode, loop, total, steps, step, frame, play, pause, seek, next, previous, stop, toStart: () => seek(0), toEnd: () => seek(total.value) }
 }
 
 export type Player = ReturnType<typeof usePlayer>

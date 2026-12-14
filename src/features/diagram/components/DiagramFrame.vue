@@ -5,6 +5,7 @@ import type { NodeData } from '@/features/diagram/model/canvas'
 import { fillVars } from '@/features/diagram/model/fills'
 import { boxLook } from '@/features/diagram/model/animation-look'
 import { useAnimationLook } from '@/features/diagram/composables/animation-player'
+import AnimationCallouts from './AnimationCallouts.vue'
 import { useLabelEdit } from '@/features/diagram/composables/label-edit'
 import ResizeHandles from './ResizeHandles.vue'
 
@@ -17,7 +18,7 @@ const input = useTemplateRef('input')
 const root = useTemplateRef('root')
 // While an Animation plays: shown or not, size, glow and fill.
 const animated = useAnimationLook(() => `n:${props.id}`)
-const motion = computed(() => boxLook(animated.value, props.data.fill, 'transparent'))
+const motion = computed(() => boxLook(animated.look.value, props.data.fill, 'transparent', animated.styles.value, animated.lit.value))
 const { editing, edit, commit, end } = useLabelEdit(props.id, input, root)
 
 const size = computed(() => ({ width: `${props.data.width ?? FRAME_SIZE.width}px`, height: `${props.data.height ?? FRAME_SIZE.height}px` }))
@@ -44,6 +45,7 @@ const MIN_SIZE = { width: 96, height: 64 }
       <template v-else>{{ data.label || 'Frame' }}</template>
     </div>
     <ResizeHandles v-if="selected" :id="id" :min="MIN_SIZE" />
+    <AnimationCallouts :look="animated.look.value" :styles="animated.styles.value" />
   </div>
 </template>
 

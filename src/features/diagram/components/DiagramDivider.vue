@@ -5,6 +5,7 @@ import { gestures } from '@/features/diagram/composables/interaction'
 import { edgeColor, EDGE_WIDTHS, GRID } from '@/features/diagram/model/canvas'
 import { boxLook, lineLook } from '@/features/diagram/model/animation-look'
 import { useAnimationLook } from '@/features/diagram/composables/animation-player'
+import AnimationCallouts from './AnimationCallouts.vue'
 import { dividerEnds, dividerSize, lineOptions, placeDivider, snapAngle, type Ends, type Point } from '@/features/diagram/model/divider'
 
 // A Divider: a line on its own, to separate parts of a Diagram. Only the line takes the mouse, so what lies in its box
@@ -20,11 +21,11 @@ const ends = computed((): Ends => {
 const size = computed(() => dividerSize(ends.value))
 // While an Animation plays: shown or not, size and glow, and its color (a Divider's Change color takes a line color).
 const animated = useAnimationLook(() => `n:${props.id}`)
-const motion = computed(() => boxLook(animated.value, undefined, 'transparent'))
+const motion = computed(() => boxLook(animated.look.value, undefined, 'transparent', animated.styles.value, animated.lit.value))
 const look = computed(() => {
   const { line, width, color } = lineOptions(props.data)
   const w = EDGE_WIDTHS[width]
-  const stroke = lineLook(animated.value && { color: animated.value.fill }, { color: edgeColor(color), width: w }).color
+  const stroke = lineLook(animated.look.value && { color: animated.look.value.fill }, { color: edgeColor(color), width: w }).color
   // Inline, as an Edge's: html-to-image loses what CSS gives SVG.
   return { stroke, strokeWidth: w, strokeLinecap: 'round' as const, ...(line === 'dashed' && { strokeDasharray: `${w * 4} ${w * 3}` }) }
 })
@@ -76,6 +77,7 @@ function up() {
         @pointercancel="up"
       />
     </template>
+    <AnimationCallouts :look="animated.look.value" :styles="animated.styles.value" />
   </div>
 </template>
 

@@ -50,16 +50,22 @@ async function selectNode(nodeId: string) {
   f.addSelectedNodes([f.findNode(nodeId)!])
   await flushPromises()
 }
+const tile = (effect: string) => app.get<HTMLButtonElement>(`[data-testid="effect-tile"][data-effect="${effect}"]`)
 async function addEffect(effect: string) {
-  await app.get('[data-testid="add-effect"]').setValue(effect)
+  await app.get('[data-testid="dock-effects"]').trigger('click')
+  await tile(effect).trigger('click')
   await flushPromises()
 }
+/** The Effects the dock lets the selection take. */
+const offered = () => app.findAll<HTMLButtonElement>('[data-testid="effect-tile"]').filter((t) => !t.element.disabled).map((t) => t.attributes('data-effect'))
 // The ruler is 80 pixels a second, from its left; the test DOM puts it at 0.
 const seek = (seconds: number) => app.get('[data-testid="animation-ruler"]').trigger('pointerdown', { clientX: seconds * 80, pointerId: 1 })
 
 test('Add Effect animates the selected Node: the Cue is listed and saved with the Diagram', async () => {
   await open()
-  expect(app.get<HTMLSelectElement>('[data-testid="add-effect"]').element.disabled).toBe(true)
+  expect(tile('appear').element.disabled).toBe(true)
+  // A Caption needs nothing selected.
+  expect(offered()).toEqual(['caption'])
   await selectNode('2')
   await addEffect('appear')
 
@@ -120,9 +126,8 @@ test('an Edge takes Edge Effects: a token travels along it while it plays', asyn
   f.removeSelectedElements()
   f.addSelectedEdges([f.findEdge('1')!])
   await flushPromises()
-  const offered = app.findAll('[data-testid="add-effect"] option').map((o) => o.text())
-  expect(offered).toEqual(expect.arrayContaining(['Token', 'Flow', 'Change thickness']))
-  expect(offered).not.toContain('Pulse')
+  expect(offered()).toEqual(expect.arrayContaining(['token', 'flow', 'thickness', 'blink', 'spotlight']))
+  expect(offered()).not.toContain('pulse')
 
   await addEffect('token')
   await seek(0.6)
@@ -233,6 +238,135 @@ test('in a Presentation, going on while a Step still plays finishes that Step at
   await expect.poll(() => shown('Request')).toBe('')
   expect(shown('Approve')).toBe('0')
   press()
+  await expect.poll(() => shown('Approve'), { timeout: 3000 }).toBe('')
+  presentation.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+  await flushPromises()
+})
+
+const timeline = () => app.get('[data-testid="animation-timeline"]')
+const key = (k: string, init: KeyboardEventInit = {}) => timeline().trigger('keydown', { key: k, ...init })
+
+test('the dock: grouped Effects, a filter that adds with Enter, and the new Cue’s settings shown at once', async () => {
+  await open()
+  expect(app.findAll('[data-testid="animation-dock"] h3').map((h) => h.text())).toEqual(['Enter', 'Exit', 'Emphasis', 'Motion', 'Lines', 'Explain'])
+  await selectNode('2')
+  expect(app.get('[data-testid="dock-selection"]').text()).toBe('For Approve')
+  await app.get('[data-testid="effect-filter"]').setValue('shake')
+  expect(app.findAll('[data-testid="effect-tile"]').map((t) => t.attributes('data-effect'))).toEqual(['shake'])
+  await app.get('[data-testid="effect-filter"]').trigger('keydown', { key: 'Enter' })
+  expect(app.find('[data-testid="cue-settings"]').exists()).toBe(true)
+  await app.get('[data-testid="cue-repeat"]').setValue('6')
+  await expect.poll(() => saved().animation).toEqual([{ id: '1', target: { kind: 'node', id: '2' }, effect: 'shake', repeat: 6 }])
+
+  // Hidden, the dock comes back from the timeline.
+  await button('Hide the Animate dock').trigger('click')
+  expect(app.find('[data-testid="animation-dock"]').exists()).toBe(false)
+  await app.get('[data-testid="show-dock"]').trigger('click')
+  expect(app.find('[data-testid="animation-dock"]').exists()).toBe(true)
+})
+
+test('the motion curve: a named one, or a handle moved for a curve of its own', async () => {
+  await open()
+  await selectNode('1')
+  await addEffect('size')
+  await app.get('[data-curve="overshoot"]').trigger('click')
+  await expect.poll(() => (saved().animation?.[0] as { easing?: unknown }).easing).toBe('overshoot')
+  // The arrow keys move a handle: from overshoot's own Bézier, up a tenth.
+  await app.findAll('[data-testid="curve-handle"]')[1].trigger('keydown', { key: 'ArrowUp', shiftKey: true })
+  await expect.poll(() => (saved().animation?.[0] as { easing?: unknown }).easing).toEqual([0.34, 1.56, 0.64, 1.1])
+  expect(app.get('[data-curve="overshoot"]').attributes('aria-checked')).toBe('false')
+})
+
+test('keys in the timeline: Space plays, P adds a Pause, C a Caption, Delete removes, ? lists them all', async () => {
+  await open()
+  await selectNode('1')
+  await addEffect('appear')
+  await key('p')
+  await key('c')
+  await expect.poll(() => saved().animation?.map((i) => ('pause' in i ? 'pause' : (i as { effect: string }).effect))).toEqual(['appear', 'pause', 'caption'])
+  await key('Delete')
+  await expect.poll(() => saved().animation?.length).toBe(2)
+
+  await key(' ')
+  expect(button('Pause').exists()).toBe(true)
+  await key('k')
+  expect(button('Play').exists()).toBe(true)
+  await key('.', { shiftKey: true })
+  expect(app.get('[data-testid="animation-time"]').text()).toMatch(/^0\.5 s/)
+
+  await key('?')
+  expect(app.get('[data-testid="timeline-keys"]').text()).toContain('Add a Pause after the picked item')
+  await key('Escape')
+  expect(app.find('[data-testid="timeline-keys"]').exists()).toBe(false)
+})
+
+test('a Caption shows over the drawing and a Callout beside its Node while they run', async () => {
+  await open()
+  await selectNode('2')
+  await addEffect('callout')
+  await app.get('[data-testid="cue-text"]').setValue('Approved here')
+  await key('c')
+  await app.get('[data-testid="cue-text"]').setValue('Then it is paid')
+  await app.get('[data-testid="cue-start"]').setValue('with')
+
+  await seek(1.5)
+  expect(app.get('[data-testid="animation-callout"]').text()).toBe('Approved here')
+  expect(app.get('[data-testid="animation-caption"]').text()).toBe('Then it is paid')
+  await seek(3.5)
+  expect(app.find('[data-testid="animation-callout"]').exists()).toBe(false)
+  await expect.poll(() => saved().animation?.[1]).toEqual({ id: '2', target: { kind: 'view', id: 'view' }, effect: 'caption', start: 'with', text: 'Then it is paid' })
+})
+
+test('a token can be a star, a train of them, or an emoji, running either way along its Edge', async () => {
+  await open()
+  const f = flow()
+  f.removeSelectedElements()
+  f.addSelectedEdges([f.findEdge('1')!])
+  await flushPromises()
+  await addEffect('token')
+  await app.get('[data-symbol="star"][data-testid="token-symbol"]').trigger('click')
+  await app.get('[data-testid="token-count"]').setValue('3')
+  await app.get('[data-testid="cue-reverse"]').setValue(true)
+  await seek(1)
+  const tokens = app.findAll('[data-testid="edge-token"]')
+  expect(tokens.length).toBe(3)
+  expect(tokens.every((t) => t.attributes('data-symbol') === 'star' && t.find('path').exists())).toBe(true)
+
+  await app.get('[data-symbol="text"][data-testid="token-symbol"]').trigger('click')
+  await app.get('[data-testid="token-text"]').setValue('PO')
+  await seek(1)
+  expect(app.get('[data-testid="edge-token"] text').text()).toBe('PO')
+  await expect.poll(() => saved().animation).toEqual([{ id: '1', target: { kind: 'edge', id: '1' }, effect: 'token', symbol: 'text', text: 'PO', count: 3, reverse: true }])
+})
+
+test('a Pause that loops plays its Step over and over in a Presentation until the next press', async () => {
+  updateRecord('diagram', id, {
+    canvas: JSON.stringify({
+      ...CANVAS,
+      animation: [
+        { id: '1', target: { kind: 'node', id: '1' }, effect: 'appear', duration: 0.2 },
+        { id: '2', pause: true, loop: true },
+        { id: '3', target: { kind: 'node', id: '2' }, effect: 'appear', duration: 0.2 },
+      ],
+    }),
+  })
+  await open()
+  await app.findAll('[data-testid="cue-bar"]')[0].trigger('pointerdown', { button: 0 })
+  await app.get('[role="option"][data-item="2"]').trigger('click')
+  expect((app.get('[data-testid="pause-loop"]').element as HTMLInputElement).checked).toBe(true)
+  expect(timeline().text()).toContain('loops')
+
+  await button('Present').trigger('click')
+  await flushPromises()
+  const presentation = document.querySelector<HTMLElement>('[data-testid="diagram-presentation"]')!
+  const shown = (label: string) => [...presentation.querySelectorAll<HTMLElement>('[data-testid="diagram-node"]')].find((n) => n.textContent?.trim() === label)!.style.opacity
+  presentation.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }))
+  // Round and round: Request fades in again and again, faint again after it was nearly there.
+  const seen: number[] = []
+  const again = () => seen.some((v, i) => v > 0.7 && seen.slice(i).some((w) => w < 0.3))
+  await expect.poll(() => (seen.push(Number(shown('Request') || 1)), again()), { timeout: 3000, interval: 20 }).toBe(true)
+  expect(shown('Approve')).toBe('0')
+  presentation.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }))
   await expect.poll(() => shown('Approve'), { timeout: 3000 }).toBe('')
   presentation.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
   await flushPromises()

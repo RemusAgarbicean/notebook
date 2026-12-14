@@ -9,6 +9,7 @@ import type { NodeData } from '@/features/diagram/model/canvas'
 import { fillVars } from '@/features/diagram/model/fills'
 import { boxLook } from '@/features/diagram/model/animation-look'
 import { useAnimationLook } from '@/features/diagram/composables/animation-player'
+import AnimationCallouts from './AnimationCallouts.vue'
 import ResizeHandles from './ResizeHandles.vue'
 
 // A Text: a note on the canvas, written in Markdown and shown formatted. It has no handles, so nothing connects to it.
@@ -20,7 +21,7 @@ const input = useTemplateRef('input')
 const root = useTemplateRef('root')
 // While an Animation plays: shown or not, size, glow and fill.
 const animated = useAnimationLook(() => `n:${props.id}`)
-const motion = computed(() => boxLook(animated.value, props.data.fill, 'transparent'))
+const motion = computed(() => boxLook(animated.look.value, props.data.fill, 'transparent', animated.styles.value, animated.lit.value))
 const { editing, edit, commit, end } = useLabelEdit(props.id, input, root)
 
 const size = computed(() => ({ width: `${props.data.width ?? TEXT_WIDTH}px`, minHeight: props.data.height ? `${props.data.height}px` : undefined }))
@@ -69,6 +70,7 @@ const PLACEHOLDER = '<p class="placeholder">Double-click to write</p>'
     <!-- data-edit: a double-click here, or Enter on the selected Text, opens it for writing. renderMarkdown sanitizes. -->
     <div v-else data-edit class="markdown diagram-text-body" @dblclick="edit()" v-html="renderMarkdown(data.label) || PLACEHOLDER" />
     <ResizeHandles v-if="selected && !editing" :id="id" :min="MIN_SIZE" />
+    <AnimationCallouts :look="animated.look.value" :styles="animated.styles.value" />
   </div>
 </template>
 

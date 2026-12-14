@@ -14,7 +14,7 @@ A Diagram file is one JSON object that describes a whole Diagram: its Nodes, Fra
 3. Check it against the rules below, then save it as `<title>.json` (or show it in a `json` code block when you can't write files).
 4. Tell the user to import it from the Diagrams list with **Import a Diagram**, and that **Tidy** in the Diagram's toolbar re-lays it out if needed.
 
-`example.json` next to this file is a complete, valid example: a purchase-to-pay process with a decision, a two-way approval loop, Frames and a linked System.
+`example.json` next to this file is a complete, valid example: a purchase-to-pay process with a decision, a two-way approval loop, Frames and a linked System. `example-animated.json` is the same process with a full Animation to present: Captions, Callouts, tokens, a Spotlight and a looping last Step.
 
 ## The file
 
@@ -158,42 +158,53 @@ A loop or two-way relationship is two Edges, `a → b` and `b → a`: the Notebo
 
 ## Animation
 
-An Animation makes a process unfold: Nodes appear in order, a path lights up, a token travels along an Edge. It is a list of **Cues** (one Effect on one Node, Frame, Text, Divider or Edge) and **Pauses**. Played straight through, the Cues just run; presented, playback stops at each Pause until the next click, so each stretch between Pauses is a Step. Add an Animation only when the user asks for one (to animate, present or walk through a process).
+An Animation makes a process unfold: Nodes appear in order, a path lights up, a token travels along an Edge, a Caption says what is happening. It is a list of **Cues** (one Effect on one Node, Frame, Text, Divider or Edge, or a Caption over the whole view) and **Pauses**. Played straight through, the Cues just run; presented, playback stops at each Pause until the next click, so each stretch between Pauses is a Step. Add an Animation only when the user asks for one (to animate, present or walk through a process).
 
 ```json
 "animation": [
-  { "target": "req", "effect": "appear" },
+  { "effect": "caption", "text": "A request comes in", "hold": true },
+  { "target": "req", "effect": "appear", "start": "with" },
   { "target": "req-approve", "effect": "appear" },
-  { "target": "approve", "effect": "appear", "start": "with", "variant": "grow" },
+  { "target": "approve", "effect": "appear", "start": "with", "variant": "grow", "easing": "overshoot" },
   { "pause": true },
-  { "target": "req-approve", "effect": "token", "repeat": "end", "color": "orange" },
-  { "target": "approve", "effect": "color", "color": "green", "delay": 0.5 }
+  { "target": "req-approve", "effect": "token", "symbol": "text", "text": "📄", "repeat": "end" },
+  { "target": "approve", "effect": "callout", "text": "A manager checks it", "place": "right", "hold": true },
+  { "target": "approve", "effect": "color", "color": "green", "delay": 0.5 },
+  { "pause": true, "loop": true }
 ]
 ```
 
 | Field | Required | Value |
 |---|---|---|
-| `target` | yes | the `id` of a Node, Frame, Text, Divider or Edge. Give an Edge or Divider an `id` to animate it. |
+| `target` | yes, but not for a `caption` | the `id` of a Node, Frame, Text, Divider or Edge. Give an Edge or Divider an `id` to animate it. A `caption` has no `target`. |
 | `effect` | yes | see the table below |
 | `start` | no | `"after"` (default: when the Cue before it ends), `"with"` (when the Cue before it starts) or a number: seconds from the start of its Step |
 | `delay` | no | seconds to wait after `start`; 0 by default |
 | `duration` | no | seconds it runs; each Effect has its own default (about 0.5). For `"repeat": "end"`, the length of one round. |
-| `easing` | no | `"in-out"` (default), `"linear"`, `"in"` or `"out"` |
-| `variant`, `color`, `scale`, `width`, `repeat` | no | the Effect's options, below; only the Effects listed take them |
+| `easing` | no | the motion curve: `"in-out"` (default, smooth), `"linear"`, `"in"` (speeds up), `"out"` (slows down), `"overshoot"` (goes past and settles back), `"anticipate"` (winds up first), `"bounce"`, `"elastic"`; or a curve of your own as `[x1, y1, x2, y2]`, as CSS `cubic-bezier()` takes it, both x from 0 to 1 |
+| the Effect's options | no | below; only the Effects listed take them |
 
 | Effect | On | Options |
 |---|---|---|
-| `appear` | all | `variant`: `"fade"` (default) or `"grow"` for Nodes, Frames and Texts; `"draw"` (default: the line traces itself from `from` to `to`) or `"fade"` for Edges. Hidden until it runs. |
-| `disappear` | all | `variant` as for `appear` (`"grow"` shrinks it away; `"draw"` erases an Edge) |
+| `appear` | all | `variant`: `"fade"` (default), `"grow"` or `"slide"` for Nodes, Frames and Texts; `"draw"` (default: the line traces itself from `from` to `to`) or `"fade"` for Edges. `from`, for `"slide"`: `"bottom"` (default), `"top"`, `"left"` or `"right"`, the side it comes from. Hidden until it runs. |
+| `disappear` | all | `variant` and `from` as for `appear` (`"grow"` shrinks it away, `"slide"` slides it out towards `from`; `"draw"` erases an Edge) |
 | `color` | all | `color`: a Node fill (palette or `"#rrggbb"`) for Nodes, Frames and Texts; a line color for Edges and Dividers. It keeps the color. |
 | `size` | Nodes, Frames, Texts | `scale`: how big, 1 being its own size (default 1.25). It keeps the size. |
 | `pulse` | Nodes, Frames, Texts | `repeat`: how many swells (default 2), or `"end"` |
 | `glow` | Nodes, Frames, Texts | `color`: a line color (default `"orange"`); glows for its duration |
+| `shake` | Nodes, Frames, Texts, Dividers | `repeat`: how many shakes (default 4), or `"end"`. For a problem or a rejection. |
+| `bounce` | Nodes, Frames, Texts | `repeat`: how many hops (default 2), or `"end"` |
+| `spin` | Nodes, Frames, Texts | `turns`: how many times round (default 1; less than 0 turns the other way). It keeps the turn. |
+| `blink` | all | `repeat`: how many times it flashes off and on (default 3), or `"end"` |
+| `spotlight` | all | `dim`: how visible everything else stays, 0 to 1 (default 0.2), while it runs |
+| `move` | Nodes, Frames, Texts, Dividers | `dx`, `dy`: how far right and down, in pixels (default 80 and 0). It stays there; the next `move` goes on from there. |
 | `thickness` | Edges | `width`: `"thin"`, `"medium"` or `"thick"` (default). It keeps the width. |
-| `flow` | Edges | `repeat`: `"end"` (default: dashes move along it from then on) or a number of rounds |
-| `token` | Edges | `repeat`: how many trips (default 1) or `"end"`; `color`: a line color, the Edge's own by default |
+| `flow` | Edges | `repeat`: `"end"` (default: dashes move along it from then on) or a number of rounds; `reverse`: `true` to flow from `to` back to `from` |
+| `token` | Edges | `symbol`: `"dot"` (default), `"square"`, `"diamond"`, `"arrow"`, `"star"` or `"text"` (then `text`: an emoji or a short word, such as `"📄"` or `"PO"`); `scale`: its size, 1 by default; `count`: how many follow one another, 1 to 12; `color`: a line color, the Edge's own by default; `repeat`: how many trips (default 1) or `"end"`; `reverse`: `true` to travel from `to` back to `from` |
+| `callout` | Nodes, Frames, Texts | `text`: what a speech bubble beside it says; `place`: `"above"` (default), `"below"`, `"left"` or `"right"`; `hold`: `true` to keep it until its Step ends. Shows for its duration (default 3). |
+| `caption` | the view (no `target`) | `text`: what a banner over the Diagram says; `place`: `"bottom"` (default) or `"top"`; `hold` as for `callout` |
 
-Dividers take only `appear`, `disappear` and `color`. A Pause is `{ "pause": true }` and nothing else. Typical pattern for a process: each step appears after the one before, the Edge leading to it draws on first, and a Pause sits after each stage so the presenter can talk.
+Dividers take only `appear`, `disappear`, `color`, `blink`, `spotlight`, `move` and `shake`. A Pause is `{ "pause": true }`; add `"loop": true` to play the Step before it over and over while the presenter talks, until the next click. Typical pattern for a process: a Caption says what the stage is, each step appears after the one before, the Edge leading to it draws on first, and a Pause sits after each stage so the presenter can talk.
 
 ## Positions
 

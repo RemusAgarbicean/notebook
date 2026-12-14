@@ -1,52 +1,33 @@
 <script setup lang="ts">
-import { ChevronDown, ChevronUp, Copy, Pause, Play, Repeat, SkipBack, SkipForward, StepForward, Trash2, ZoomIn, ZoomOut } from 'lucide-vue-next'
-import { computed, nextTick, ref, watch } from 'vue'
+import { ChevronDown, ChevronUp, Keyboard, PanelRightOpen, Pause, Play, Repeat, SkipBack, SkipForward, StepForward, ZoomIn, ZoomOut } from 'lucide-vue-next'
+import { computed, nextTick, ref, useTemplateRef, watch } from 'vue'
 import { gestures } from '@/features/diagram/composables/interaction'
 import type { Player } from '@/features/diagram/composables/animation-player'
-import {
-  addCues,
-  addPause,
-  cueDefaults,
-  duplicateCue,
-  EASING_LABELS,
-  EASING_NAMES,
-  EFFECTS,
-  isPause,
-  moveItem,
-  removeItems,
-  resize,
-  retime,
-  updateCue,
-  VARIANTS,
-  type Animation,
-  type Cue,
-  type EffectName,
-  type Schedule,
-  type Target,
-} from '@/features/diagram/model/animation'
-import { EDGE_COLORS, EDGE_WIDTHS } from '@/features/diagram/model/canvas'
-import { lineCss } from '@/features/diagram/model/animation-look'
-import FillPicker from './FillPicker.vue'
+import { addCues, addPause, duplicateCue, EFFECTS, isPause, moveItem, removeItems, resize, retime, VIEW, type Animation, type Cue, type Schedule, type Target } from '@/features/diagram/model/animation'
+import { shortcut } from '@/lib/platform'
 
 // The timeline under a Diagram: its Cues as bars on a time ruler, its Pauses as marks, the playhead, and the controls
-// to play it. Selecting a Cue selects its Node or Edge on the canvas and shows the Cue's settings beside the bars.
+// to play it. Picking a Cue selects its Node or Edge on the canvas and shows the Cue's settings in the Animate dock.
+// With the focus anywhere in it, single keys drive it (see KEYS; ? lists them).
 
 export type TargetType = 'node' | 'frame' | 'text' | 'divider' | 'edge'
 const props = defineProps<{
   animation: Animation
   schedule: Schedule
   player: Player
-  /** The Nodes and Edges selected on the canvas, which Add Effect animates. */
-  selection: Target[]
   /** What to call a target in the list. */
   name: (t: Target) => string
-  type: (t: Target) => TargetType
+  /** Whether the Animate dock is showing. */
+  docked: boolean
 }>()
-const emit = defineEmits<{ update: [animation: Animation]; select: [target: Target] }>()
+const picked = defineModel<string | null>('picked', { required: true })
+const emit = defineEmits<{
+  update: [animation: Animation]
+  select: [target: Target]
+  /** Show the dock, at its Effects (with the focus in their filter) or at the picked Cue's curve. */
+  dock: [at: 'effects' | 'curve' | 'show']
+}>()
 
-const picked = ref<string | null>(null)
-const pickedCue = computed(() => props.animation.find((i): i is Cue => i.id === picked.value && !isPause(i)))
-const pickedPause = computed(() => props.animation.some((i) => i.id === picked.value && isPause(i)))
 watch(
   () => props.animation,
   (a) => {
@@ -57,38 +38,19 @@ watch(
 function pick(id: string) {
   picked.value = id
   const cue = props.animation.find((i) => i.id === id)
-  if (cue && !isPause(cue)) emit('select', cue.target)
+  if (cue && !isPause(cue) && cue.target.kind !== 'view') emit('select', cue.target)
 }
+const label = (cue: Cue) => (cue.target.kind === 'view' ? `“${(cue.text ?? '').slice(0, 40)}”` : props.name(cue.target))
 
-// --- Adding
+// --- Changing the list
 
-/** The Effects a target can take; a Divider only comes, goes and changes color. */
-const DIVIDER_EFFECTS: EffectName[] = ['appear', 'disappear', 'color']
-const takes = (t: Target, e: EffectName) => (EFFECTS[e].kinds as readonly string[]).includes(t.kind) && (props.type(t) !== 'divider' || DIVIDER_EFFECTS.includes(e))
-const effectsFor = (t: Target) => (Object.keys(EFFECTS) as EffectName[]).filter((e) => takes(t, e))
-/** The Effects every selected target can take. */
-const offered = computed(() => (Object.keys(EFFECTS) as EffectName[]).filter((e) => props.selection.length && props.selection.every((t) => takes(t, e))))
-function addEffect(effect: EffectName) {
-  const { animation, ids } = addCues(props.animation, props.selection, effect, picked.value ?? undefined)
-  emit('update', animation)
-  if (ids.length) picked.value = ids.at(-1)!
-}
-function addStop() {
-  const { animation, id } = addPause(props.animation, picked.value ?? undefined)
-  emit('update', animation)
-  picked.value = id
-}
-const change = (patch: Partial<Omit<Cue, 'id'>>) => pickedCue.value && emit('update', updateCue(props.animation, pickedCue.value.id, patch))
-// A new Effect starts from its own defaults; when and on what it runs stay.
-function changeEffect(effect: EffectName) {
-  const cue = pickedCue.value
-  if (!cue || cue.effect === effect) return
-  const { id, target, start, delay } = cue
-  const next: Cue = { id, target, effect, start, ...cueDefaults(effect, target.kind), delay }
-  emit('update', props.animation.map((i) => (i.id === id ? next : i)))
-}
 function remove(id: string) {
+  const at = props.animation.findIndex((i) => i.id === id)
   emit('update', removeItems(props.animation, [id]))
+  // The focus goes on to the row that takes its place.
+  const next = props.animation[at + 1] ?? props.animation[at - 1]
+  picked.value = next && next.id !== id ? next.id : null
+  nextTick(() => (picked.value ? rowEl(picked.value)?.focus() : section.value?.focus()))
 }
 function move(id: string, by: -1 | 1) {
   emit('update', moveItem(props.animation, id, by))
@@ -98,6 +60,18 @@ function duplicate(id: string) {
   const { animation, id: copy } = duplicateCue(props.animation, id)
   emit('update', animation)
   picked.value = copy
+  nextTick(() => rowEl(copy)?.focus())
+}
+function addStop() {
+  const { animation, id } = addPause(props.animation, picked.value ?? undefined)
+  emit('update', animation)
+  picked.value = id
+}
+function addCaption() {
+  const { animation, ids } = addCues(props.animation, [VIEW], 'caption', picked.value ?? undefined)
+  emit('update', animation)
+  picked.value = ids[0]
+  emit('dock', 'show')
 }
 
 // --- The ruler: seconds to pixels
@@ -153,6 +127,7 @@ function drag(e: PointerEvent, id: string, what: 'move' | 'end') {
 
 // --- Keys on a row: arrows move the Cue in time (Shift: a second; with Alt, its end), Alt+Up/Down in the list, Delete removes.
 const rows = ref<HTMLElement | null>(null)
+const section = useTemplateRef('section')
 const rowEl = (id: string) => rows.value?.querySelector<HTMLElement>(`[data-item="${CSS.escape(id)}"]`)
 function onRowKey(e: KeyboardEvent, id: string) {
   const t = timing(id)
@@ -169,81 +144,98 @@ function onRowKey(e: KeyboardEvent, id: string) {
   } else if (t && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
     const by = e.key === 'ArrowLeft' ? -step : step
     emit('update', e.altKey ? resize(props.animation, props.schedule, id, t.end + by) : retime(props.animation, props.schedule, id, t.start + by))
-  } else if (e.key === 'Enter' || e.key === ' ') pick(id)
+  } else if (e.key === 'Enter') pick(id)
   else return
   e.preventDefault()
   e.stopPropagation()
 }
 
+// --- Keys anywhere in the timeline, when not typing in a field. Each row of KEYS is listed in the help, as it reads.
+const typing = (t: EventTarget | null) => t instanceof HTMLElement && !!t.closest('input, textarea, select, [contenteditable="true"]')
+const nudge = (by: number) => props.player.seek(props.player.time.value + by)
+const firstOrPicked = () => picked.value ?? props.animation[0]?.id
+const KEYS: { keys: string[]; does: string; match: (e: KeyboardEvent) => boolean; run: (e: KeyboardEvent) => void }[] = [
+  { keys: ['Space', 'K'], does: 'Play or pause', match: (e) => (e.key === ' ' && !(e.target as Element).closest?.('button')) || e.key === 'k', run: () => (props.player.playing.value ? props.player.pause() : props.player.play()) },
+  { keys: ['L'], does: 'Next step: play on to the next Pause, or finish the one playing', match: (e) => e.key === 'l', run: () => props.player.next() },
+  { keys: ['J'], does: 'Back to the start of this Step, then the one before', match: (e) => e.key === 'j', run: () => props.player.previous() },
+  { keys: [',', '.'], does: 'Playhead back or on a tenth of a second; with Shift, a second', match: (e) => [',', '.', '<', '>'].includes(e.key), run: (e) => nudge((e.key === ',' || e.key === '<' ? -1 : 1) * (e.shiftKey ? 1 : 0.1)) },
+  { keys: ['Home', 'End'], does: 'To the start or the end', match: (e) => (e.key === 'Home' || e.key === 'End') && !(e.target as Element).closest?.('[role="option"]'), run: (e) => (e.key === 'Home' ? props.player.toStart() : props.player.toEnd()) },
+  { keys: ['S'], does: 'Stop at Pauses, or play through them', match: (e) => e.key === 's', run: () => (props.player.mode.value = props.player.mode.value === 'stepping' ? 'continuous' : 'stepping') },
+  { keys: ['R'], does: 'Loop: start again at the end', match: (e) => e.key === 'r', run: () => (props.player.loop.value = !props.player.loop.value) },
+  { keys: ['A'], does: 'Add an Effect: the dock, with the focus in its filter', match: (e) => e.key === 'a', run: () => emit('dock', 'effects') },
+  { keys: ['E'], does: 'Edit the motion curve of the picked Cue', match: (e) => e.key === 'e', run: () => emit('dock', 'curve') },
+  { keys: ['P'], does: 'Add a Pause after the picked item', match: (e) => e.key === 'p', run: addStop },
+  { keys: ['C'], does: 'Add a Caption after the picked item', match: (e) => e.key === 'c', run: addCaption },
+  { keys: [shortcut('D')], does: 'Duplicate the picked Cue', match: (e) => e.key === 'd' && (e.ctrlKey || e.metaKey), run: () => picked.value && duplicate(picked.value) },
+  { keys: ['↑', '↓'], does: 'The item before or after; Alt moves it in the list', match: (e) => (e.key === 'ArrowUp' || e.key === 'ArrowDown') && !(e.target as Element).closest?.('[role="option"]'), run: () => firstOrPicked() && rowEl(firstOrPicked()!)?.focus() },
+  { keys: ['←', '→'], does: 'On a row: move its Cue in time; Shift by a second, Alt its end', match: () => false, run: () => {} },
+  { keys: ['Delete'], does: 'Delete the picked item', match: (e) => (e.key === 'Delete' || e.key === 'Backspace') && !!picked.value, run: () => remove(picked.value!) },
+  { keys: ['+', '-'], does: 'Zoom the timeline in or out', match: (e) => ['+', '=', '-', '_'].includes(e.key), run: (e) => zoom(e.key === '-' || e.key === '_' ? 0.75 : 1.333) },
+  { keys: ['?'], does: 'Show or hide these keys', match: (e) => e.key === '?', run: () => (help.value = !help.value) },
+  { keys: ['Esc'], does: 'Unpick the Cue; close these keys', match: (e) => e.key === 'Escape' && (help.value || !!picked.value), run: () => (help.value ? (help.value = false) : (picked.value = null)) },
+]
+const help = ref(false)
+function onKey(e: KeyboardEvent) {
+  if (typing(e.target) || e.altKey || ((e.ctrlKey || e.metaKey) && e.key !== 'd')) return
+  const key = KEYS.find((k) => k.match(e))
+  if (!key) return
+  e.preventDefault()
+  e.stopPropagation()
+  key.run(e)
+}
+
 const seconds = (v: number) => `${(Math.round(v * 10) / 10).toFixed(1)} s`
-const number = (e: Event) => Number((e.target as HTMLInputElement).value)
-const LINE_COLORS = Object.keys(EDGE_COLORS) as (keyof typeof EDGE_COLORS)[]
-const VARIANT_LABELS = {
-  appear: { fade: 'Fade in', grow: 'Grow', draw: 'Draw on' },
-  disappear: { fade: 'Fade out', grow: 'Shrink', draw: 'Erase' },
-} as const
 const tool =
   'flex h-7 min-w-7 items-center justify-center gap-1 rounded-md px-1.5 text-xs hover:bg-accent disabled:opacity-40 aria-pressed:bg-accent [&>svg]:size-3.5'
-const field = 'h-6 rounded-md border bg-background px-1.5 text-xs'
-const chip = 'h-6 rounded-md border px-2 text-xs hover:bg-accent aria-pressed:bg-primary aria-pressed:text-primary-foreground'
+const kbd = 'rounded border bg-muted px-1 py-0.5 font-sans text-[10px]'
 </script>
 
 <template>
-  <section data-testid="animation-timeline" aria-label="Animation" class="flex h-56 shrink-0 flex-col border-t text-xs">
+  <section ref="section" data-testid="animation-timeline" aria-label="Animation timeline" tabindex="-1" class="relative flex h-56 shrink-0 flex-col border-t text-xs outline-none" @keydown="onKey">
     <div role="toolbar" aria-label="Playback" class="flex flex-wrap items-center gap-x-3 gap-y-1 border-b px-2 py-1">
       <div class="flex items-center">
-        <button type="button" :class="tool" aria-label="To the start" title="To the start" @click="player.toStart()"><SkipBack /></button>
+        <button type="button" :class="tool" aria-label="To the start" title="To the start (Home)" @click="player.toStart()"><SkipBack /></button>
         <button
           type="button"
           :class="tool"
           :aria-label="player.playing.value ? 'Pause' : 'Play'"
-          :title="player.playing.value ? 'Pause' : 'Play'"
+          :title="player.playing.value ? 'Pause (Space)' : 'Play (Space)'"
           :disabled="!schedule.timings.length"
           @click="player.playing.value ? player.pause() : player.play()"
         >
           <component :is="player.playing.value ? Pause : Play" />
         </button>
-        <button type="button" :class="tool" aria-label="Next step" title="Next step: play on to the next Pause" :disabled="!schedule.timings.length" @click="player.next()">
+        <button type="button" :class="tool" aria-label="Next step" title="Next step: play on to the next Pause (L)" :disabled="!schedule.timings.length" @click="player.next()">
           <StepForward />
         </button>
-        <button type="button" :class="tool" aria-label="To the end" title="To the end" @click="player.toEnd()"><SkipForward /></button>
+        <button type="button" :class="tool" aria-label="To the end" title="To the end (End)" @click="player.toEnd()"><SkipForward /></button>
         <button
           type="button"
           :class="tool"
           aria-label="Stop at Pauses"
-          title="Stop at Pauses: Play stops at each Pause, as a Presentation does"
+          title="Stop at Pauses: Play stops at each Pause, as a Presentation does (S)"
           :aria-pressed="player.mode.value === 'stepping'"
           @click="player.mode.value = player.mode.value === 'stepping' ? 'continuous' : 'stepping'"
         >
           Steps
         </button>
-        <button type="button" :class="tool" aria-label="Loop" title="Loop: play from the start again at the end" :aria-pressed="player.loop.value" @click="player.loop.value = !player.loop.value">
+        <button type="button" :class="tool" aria-label="Loop" title="Loop: play from the start again at the end (R)" :aria-pressed="player.loop.value" @click="player.loop.value = !player.loop.value">
           <Repeat />
         </button>
       </div>
       <span data-testid="animation-time" class="tabular-nums text-muted-foreground">
         {{ seconds(player.time.value) }} / {{ seconds(schedule.total) }}
         <template v-if="player.steps.value.length > 1"> · Step {{ player.step.value + 1 }} of {{ player.steps.value.length }}</template>
+        <template v-if="player.looping.value"> · looping</template>
       </span>
       <span class="flex-1" />
-      <label class="flex items-center gap-1">
-        <span class="sr-only">Add Effect</span>
-        <!-- A select that acts and resets: each pick adds one Effect to the selection. -->
-        <select
-          data-testid="add-effect"
-          :class="field"
-          :disabled="!offered.length"
-          :title="selection.length ? 'Add an Effect to the selected Nodes and Edges' : 'Select Nodes or Edges on the canvas to animate them'"
-          @change="addEffect(($event.target as HTMLSelectElement).value as EffectName), (($event.target as HTMLSelectElement).value = '')"
-        >
-          <option value="">Add Effect…</option>
-          <option v-for="e in offered" :key="e" :value="e">{{ EFFECTS[e].label }}</option>
-        </select>
-      </label>
-      <button type="button" :class="[tool, 'border']" title="Add a Pause: stepping, playback waits here for the next click" @click="addStop">Add Pause</button>
+      <button type="button" :class="[tool, 'border']" title="Add a Pause: stepping, playback waits here for the next click (P)" @click="addStop">Add Pause</button>
+      <button type="button" data-testid="add-caption" :class="[tool, 'border']" title="Add a Caption: a banner that says what happens (C)" @click="addCaption">Add Caption</button>
       <div class="flex items-center">
-        <button type="button" :class="tool" aria-label="Zoom the timeline out" title="Zoom out" @click="zoom(0.75)"><ZoomOut /></button>
-        <button type="button" :class="tool" aria-label="Zoom the timeline in" title="Zoom in" @click="zoom(1.333)"><ZoomIn /></button>
+        <button type="button" :class="tool" aria-label="Zoom the timeline out" title="Zoom out (-)" @click="zoom(0.75)"><ZoomOut /></button>
+        <button type="button" :class="tool" aria-label="Zoom the timeline in" title="Zoom in (+)" @click="zoom(1.333)"><ZoomIn /></button>
+        <button type="button" :class="tool" aria-label="Keys" title="Keys for the timeline (?)" :aria-pressed="help" @click="help = !help"><Keyboard /></button>
+        <button v-if="!docked" type="button" data-testid="show-dock" :class="tool" aria-label="Show the Animate dock" title="Show the Animate dock (A)" @click="emit('dock', 'show')"><PanelRightOpen /></button>
       </div>
     </div>
 
@@ -258,7 +250,7 @@ const chip = 'h-6 rounded-md border px-2 text-xs hover:bg-accent aria-pressed:bg
             </div>
           </div>
           <p v-if="!animation.length" class="p-3 text-muted-foreground">
-            Select Nodes or Edges on the canvas, then Add Effect. Effects run one after another; a Pause makes playback wait for a click.
+            Select Nodes or Edges on the canvas, then pick an Effect in the Animate dock. Effects run one after another; a Pause makes playback wait for a click. Press ? for the keys.
           </p>
           <div ref="rows" role="listbox" aria-label="Cues and Pauses">
             <div
@@ -275,10 +267,11 @@ const chip = 'h-6 rounded-md border px-2 text-xs hover:bg-accent aria-pressed:bg
               <div class="sticky left-0 z-[5] flex w-48 shrink-0 items-center gap-1 border-r bg-background px-1 group-aria-selected:bg-accent">
                 <template v-if="'pause' in item">
                   <span class="font-medium">Pause</span>
+                  <span v-if="item.loop" class="flex items-center gap-0.5 text-muted-foreground" title="The Step before it loops while playback waits here"><Repeat class="size-3" />loops</span>
                 </template>
                 <template v-else>
-                  <span class="min-w-0 flex-1 truncate" :title="`${EFFECTS[item.effect].label}: ${name(item.target)}`">
-                    <span class="text-muted-foreground">{{ EFFECTS[item.effect].label }}</span> {{ name(item.target) }}
+                  <span class="min-w-0 flex-1 truncate" :title="`${EFFECTS[item.effect].label}: ${label(item)}`">
+                    <span class="text-muted-foreground">{{ EFFECTS[item.effect].label }}</span> {{ label(item) }}
                   </span>
                 </template>
                 <span class="ml-auto hidden items-center group-hover:flex group-aria-selected:flex">
@@ -330,146 +323,17 @@ const chip = 'h-6 rounded-md border px-2 text-xs hover:bg-accent aria-pressed:bg
         </div>
       </div>
 
-      <!-- The settings of the selected Cue. -->
-      <div v-if="pickedCue" data-testid="cue-settings" class="flex w-64 shrink-0 flex-col gap-1.5 overflow-auto border-l p-2">
-        <button type="button" class="truncate text-left font-medium hover:underline" title="Select it on the canvas" @click="emit('select', pickedCue.target)">
-          {{ name(pickedCue.target) }}
-        </button>
-        <label class="flex items-center justify-between gap-2">
-          Effect
-          <select :value="pickedCue.effect" data-testid="cue-effect" :class="field" @change="changeEffect(($event.target as HTMLSelectElement).value as EffectName)">
-            <option v-for="e in effectsFor(pickedCue.target)" :key="e" :value="e">{{ EFFECTS[e].label }}</option>
-          </select>
-        </label>
-        <label class="flex items-center justify-between gap-2">
-          Starts
-          <select
-            data-testid="cue-start"
-            :value="typeof pickedCue.start === 'object' ? 'at' : pickedCue.start"
-            :class="field"
-            @change="
-              (($event.target as HTMLSelectElement).value === 'at'
-                ? change({ start: { at: Math.round(((timing(pickedCue.id)?.start ?? 0) - (timing(pickedCue.id)?.stepStart ?? 0)) * 100) / 100 }, delay: 0 })
-                : change({ start: ($event.target as HTMLSelectElement).value as 'after' | 'with' }))
-            "
-          >
-            <option value="after">After the one before</option>
-            <option value="with">With the one before</option>
-            <option value="at">At a time</option>
-          </select>
-        </label>
-        <label v-if="typeof pickedCue.start === 'object'" class="flex items-center justify-between gap-2">
-          At (s into its Step)
-          <input type="number" min="0" step="0.1" :value="pickedCue.start.at" :class="[field, 'w-16']" @change="change({ start: { at: Math.max(0, number($event)) } })" />
-        </label>
-        <label v-else class="flex items-center justify-between gap-2">
-          Delay (s)
-          <input data-testid="cue-delay" type="number" min="0" step="0.1" :value="pickedCue.delay" :class="[field, 'w-16']" @change="change({ delay: Math.max(0, number($event)) })" />
-        </label>
-        <label class="flex items-center justify-between gap-2">
-          {{ forever(pickedCue) ? 'One round (s)' : 'Duration (s)' }}
-          <input
-            data-testid="cue-duration"
-            type="number"
-            min="0.1"
-            step="0.1"
-            :value="pickedCue.duration"
-            :class="[field, 'w-16']"
-            @change="change({ duration: Math.max(0.1, number($event)) })"
-          />
-        </label>
-        <label class="flex items-center justify-between gap-2">
-          Motion
-          <select :value="pickedCue.easing" :class="field" @change="change({ easing: ($event.target as HTMLSelectElement).value as Cue['easing'] })">
-            <option v-for="e in EASING_NAMES" :key="e" :value="e">{{ EASING_LABELS[e] }}</option>
-          </select>
-        </label>
-        <div v-if="pickedCue.variant && (pickedCue.effect === 'appear' || pickedCue.effect === 'disappear')" role="group" aria-label="How" class="flex gap-1">
-          <button
-            v-for="v in VARIANTS[pickedCue.target.kind]"
-            :key="v"
-            type="button"
-            :class="chip"
-            :aria-pressed="pickedCue.variant === v"
-            @click="change({ variant: v })"
-          >
-            {{ VARIANT_LABELS[pickedCue.effect][v] }}
-          </button>
-        </div>
-        <template v-if="pickedCue.effect === 'color' && pickedCue.target.kind === 'node' && type(pickedCue.target) !== 'divider'">
-          <span>To fill</span>
-          <FillPicker :current="pickedCue.color" @pick="$event && change({ color: $event })" />
+    </div>
+
+    <!-- The keys, over the timeline while asked for. -->
+    <div v-if="help" data-testid="timeline-keys" role="dialog" aria-label="Keys for the timeline" class="absolute right-2 bottom-2 left-2 z-30 max-h-[calc(100%-1rem)] overflow-auto rounded-md border bg-popover p-2 shadow-lg">
+      <p class="mb-1 text-muted-foreground">With the focus in the timeline, and not in a field:</p>
+      <dl class="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 sm:grid-cols-[auto_1fr_auto_1fr]">
+        <template v-for="k in KEYS" :key="k.does">
+          <dt class="flex gap-1 whitespace-nowrap"><kbd v-for="key in k.keys" :key="key" :class="kbd">{{ key }}</kbd></dt>
+          <dd>{{ k.does }}</dd>
         </template>
-        <template v-else-if="pickedCue.effect === 'color' || pickedCue.effect === 'glow' || pickedCue.effect === 'token'">
-          <span>{{ pickedCue.effect === 'color' ? 'To color' : 'Color' }}</span>
-          <div class="flex items-center gap-1">
-            <button
-              v-if="pickedCue.effect === 'token'"
-              type="button"
-              :class="chip"
-              :aria-pressed="!pickedCue.color"
-              title="The color of its Edge"
-              @click="change({ color: undefined })"
-            >
-              Edge's
-            </button>
-            <button
-              v-for="c in LINE_COLORS"
-              :key="c"
-              type="button"
-              :aria-label="`Color ${c}`"
-              :title="c"
-              :aria-pressed="pickedCue.color === c"
-              class="size-5 rounded-full border aria-pressed:ring-2 aria-pressed:ring-ring"
-              :style="{ background: lineCss(c) }"
-              @click="change({ color: c })"
-            />
-            <input
-              type="color"
-              aria-label="Any color"
-              class="size-5 cursor-pointer rounded-full border"
-              :value="pickedCue.color && pickedCue.color.startsWith('#') ? pickedCue.color : '#3b82f6'"
-              @change="change({ color: ($event.target as HTMLInputElement).value as `#${string}` })"
-            />
-          </div>
-        </template>
-        <label v-if="pickedCue.effect === 'size'" class="flex items-center justify-between gap-2">
-          Size (× its own)
-          <input type="number" min="0.1" max="5" step="0.05" :value="pickedCue.scale" :class="[field, 'w-16']" @change="change({ scale: Math.max(0.1, number($event)) })" />
-        </label>
-        <div v-if="pickedCue.effect === 'thickness'" role="group" aria-label="Thickness" class="flex gap-1">
-          <button v-for="(_, w) in EDGE_WIDTHS" :key="w" type="button" :class="chip" :aria-pressed="pickedCue.width === w" @click="change({ width: w })">{{ w }}</button>
-        </div>
-        <div v-if="pickedCue.repeat !== undefined" class="flex items-center justify-between gap-2">
-          <label class="flex items-center gap-1">
-            <input type="checkbox" :checked="forever(pickedCue)" @change="change({ repeat: ($event.target as HTMLInputElement).checked ? 'end' : 1 })" />
-            Until the end
-          </label>
-          <label v-if="!forever(pickedCue)" class="flex items-center gap-1">
-            Times
-            <input
-              data-testid="cue-repeat"
-              type="number"
-              min="1"
-              step="1"
-              :value="pickedCue.repeat"
-              :class="[field, 'w-12']"
-              @change="change({ repeat: Math.max(1, Math.round(number($event))) })"
-            />
-          </label>
-        </div>
-        <div class="mt-auto flex gap-1 pt-1">
-          <button type="button" :class="[chip, 'flex items-center gap-1']" @click="duplicate(pickedCue.id)"><Copy class="size-3" />Duplicate</button>
-          <button type="button" data-testid="cue-delete" :class="[chip, 'flex items-center gap-1 text-destructive']" @click="remove(pickedCue.id)">
-            <Trash2 class="size-3" />Delete
-          </button>
-        </div>
-      </div>
-      <div v-else-if="pickedPause" class="flex w-64 shrink-0 flex-col gap-1.5 border-l p-2">
-        <span class="font-medium">Pause</span>
-        <p class="text-muted-foreground">Stepping through, playback waits here until the next click, Space or →.</p>
-        <button type="button" :class="[chip, 'mt-auto flex items-center gap-1 self-start text-destructive']" @click="remove(picked!)"><Trash2 class="size-3" />Delete</button>
-      </div>
+      </dl>
     </div>
   </section>
 </template>
