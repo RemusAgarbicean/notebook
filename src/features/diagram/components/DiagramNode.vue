@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { Handle, Position } from '@vue-flow/core'
 import { useElementSize } from '@vueuse/core'
-import { computed, useTemplateRef } from 'vue'
+import { computed, ref, useTemplateRef, watch } from 'vue'
 import { openRecord } from '@/app/navigation'
 import { recordType } from '@/core/record-types'
 import { getRecord } from '@/core/records'
@@ -37,8 +37,12 @@ const size = computed(() =>
 const MIN_SIZE = { width: 48, height: 28 }
 
 // A shape drawn in SVG grows with its text so the text stays inside it (see shapeLayout); a resized one keeps its width.
+// The size always comes from the text itself: while editing, from a hidden copy of what is being typed. Measured from
+// the text box instead, which fills the Node, each widening of the Node would widen the box and so the Node again.
 const text = useTemplateRef('text')
-const textSize = useElementSize(() => (editing.value ? input.value : text.value), undefined, { box: 'border-box' })
+const textSize = useElementSize(text, undefined, { box: 'border-box' })
+const typed = ref('')
+watch(editing, (on) => on && (typed.value = props.data.label))
 const name = computed(() => shapeOf(props.data.shape))
 const shape = computed((): Shape => SHAPES[name.value])
 // The border's width; the root's style hands it to the CSS border and the shape outline.
@@ -95,11 +99,16 @@ const open = () => (link.value ? openRecord(link.value.type, link.value.id) : ed
       aria-label="Node text"
       class="node-text-input nodrag nopan bg-transparent outline-none"
       rows="1"
+      :style="fit && { minWidth: 0, maxWidth: `${shape.text}px` }"
+      @input="typed = ($event.target as HTMLTextAreaElement).value"
       @blur="commit"
       @keydown.enter.exact.prevent="end(true)"
       @keydown.esc.stop="end(false)"
     />
-    <span v-else ref="text" class="node-text" :style="fit && { maxWidth: `${shape.text}px` }">
+    <!-- While editing, the hidden copy of the text that sizes a shaped Node. -->
+    <!-- With the space the shown text below starts with (from its line breaks, after the link icon's place), so both measure the same. -->
+    <span v-if="editing && fit" ref="text" aria-hidden="true" class="node-text invisible absolute" :style="{ maxWidth: `${shape.text}px` }">{{ ` ${typed || ' '}` }}</span>
+    <span v-if="!editing" ref="text" class="node-text" :style="fit && { maxWidth: `${shape.text}px` }">
       <component :is="recordType(link.type).icon" v-if="link" class="mr-1 inline size-3.5 align-text-bottom" />
       {{ label || ' ' }}
     </span>
