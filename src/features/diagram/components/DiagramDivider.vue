@@ -3,6 +3,8 @@ import { useVueFlow } from '@vue-flow/core'
 import { computed } from 'vue'
 import { gestures } from '@/features/diagram/composables/interaction'
 import { edgeColor, EDGE_WIDTHS, GRID } from '@/features/diagram/model/canvas'
+import { boxLook, lineLook } from '@/features/diagram/model/animation-look'
+import { useAnimationLook } from '@/features/diagram/composables/animation-player'
 import { dividerEnds, dividerSize, lineOptions, placeDivider, snapAngle, type Ends, type Point } from '@/features/diagram/model/divider'
 
 // A Divider: a line on its own, to separate parts of a Diagram. Only the line takes the mouse, so what lies in its box
@@ -16,11 +18,15 @@ const ends = computed((): Ends => {
   return { x1: a.x, y1: a.y, x2: b.x, y2: b.y }
 })
 const size = computed(() => dividerSize(ends.value))
+// While an Animation plays: shown or not, size and glow, and its color (a Divider's Change color takes a line color).
+const animated = useAnimationLook(() => `n:${props.id}`)
+const motion = computed(() => boxLook(animated.value, undefined, 'transparent'))
 const look = computed(() => {
   const { line, width, color } = lineOptions(props.data)
   const w = EDGE_WIDTHS[width]
+  const stroke = lineLook(animated.value && { color: animated.value.fill }, { color: edgeColor(color), width: w }).color
   // Inline, as an Edge's: html-to-image loses what CSS gives SVG.
-  return { stroke: edgeColor(color), strokeWidth: w, strokeLinecap: 'round' as const, ...(line === 'dashed' && { strokeDasharray: `${w * 4} ${w * 3}` }) }
+  return { stroke, strokeWidth: w, strokeLinecap: 'round' as const, ...(line === 'dashed' && { strokeDasharray: `${w * 4} ${w * 3}` }) }
 })
 
 // Dragging an end: the other end stays, the box follows the line. One gesture, so one undo step.
@@ -50,7 +56,7 @@ function up() {
 </script>
 
 <template>
-  <div data-testid="diagram-divider" class="diagram-divider" :style="{ width: `${size.width}px`, height: `${size.height}px` }">
+  <div data-testid="diagram-divider" class="diagram-divider" :style="[{ width: `${size.width}px`, height: `${size.height}px` }, motion.style]">
     <svg :width="size.width" :height="size.height" aria-hidden="true">
       <!-- Wider than the line, and invisible: something to click and drag that a thin line would not give. -->
       <line class="divider-hit" :x1="ends.x1" :y1="ends.y1" :x2="ends.x2" :y2="ends.y2" />

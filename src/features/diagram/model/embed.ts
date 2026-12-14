@@ -1,5 +1,8 @@
+import { animationScript, type EmbedAnimation } from './embed-animation'
+
 // A Diagram as one HTML page, to embed read-only with an <iframe>: the picture (the same one Export PNG
-// draws, kept as SVG) with pan, zoom and the Nodes' tooltips. It loads nothing and runs nothing but its own script.
+// draws, kept as SVG) with pan, zoom and the Nodes' tooltips, and its Animation when it has one.
+// It loads nothing and runs nothing but its own scripts.
 
 const escape = (s: string) => s.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`)
 
@@ -9,8 +12,8 @@ const CHROME = {
   dark: { bg: '#18181b', line: '#3f3f46', text: '#fafafa', hover: '#27272a' },
 }
 
-/** `svg` is html-to-image's SVG data URL. */
-export function embedHtml(title: string, svg: string, theme: keyof typeof CHROME = 'light'): string {
+/** `svg` is html-to-image's SVG data URL. Without an `animation`, the page has none of its markup or script. */
+export function embedHtml(title: string, svg: string, theme: keyof typeof CHROME = 'light', animation?: EmbedAnimation): string {
   const markup = decodeURIComponent(svg.slice(svg.indexOf(',') + 1))
   const c = CHROME[theme]
   return `<!doctype html>
@@ -75,7 +78,7 @@ addEventListener('keydown', (e) => {
 addEventListener('resize', fit)
 fit()
 </script>
-</body>
+${animation ? animationScript(animation) + '\n' : ''}</body>
 </html>
 `
 }

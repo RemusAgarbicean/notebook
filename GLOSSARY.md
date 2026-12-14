@@ -141,7 +141,7 @@ A canvas of Nodes and Edges, used for mind maps and system diagrams.
 _Avoid_: Mind map, chart, canvas
 
 **Diagram file**:
-A whole Diagram as JSON (format "notebook-diagram"), written by hand or by an agent with the notebook-diagram skill; importing one makes a new Diagram. Its links name Records by type and title, not id.
+A whole Diagram as JSON (format "notebook-diagram"), Animation included, written by hand, by an agent with the notebook-diagram skill, or by Export Diagram file; importing one makes a new Diagram. Its links name Records by type and title, not id.
 _Avoid_: Diagram JSON, diagram export
 
 **Attached Diagram**:
@@ -159,6 +159,26 @@ _Avoid_: Shape, box
 **Edge**:
 A line connecting two Nodes on a Diagram; it is part of the drawing and never a Relation, even between linked Nodes.
 _Avoid_: Link, arrow, connector
+
+**Animation**:
+A Diagram's Cues and Pauses, played to make a process unfold: in the editor's timeline, in a Presentation, in an embed and on an Attached Diagram. A Diagram without one is drawn as stored.
+_Avoid_: Timeline (the timeline is where it is edited), slideshow
+
+**Cue**:
+One Effect on one Node or Edge in an Animation: when it starts (after the Cue before it, with it, or at a time in its Step), a delay, a duration and the Effect's options.
+_Avoid_: Keyframe, track, transition
+
+**Effect**:
+What a Cue does: appear, disappear, change color, change size, pulse or glow on a Node; appear (draw on), disappear, change color, change thickness, flow or token on an Edge.
+_Avoid_: Animation type
+
+**Pause**:
+A stop in an Animation: stepping through, playback waits there for the next click. The stretch between two Pauses is a **Step**.
+_Avoid_: Slide, break
+
+**Presentation**:
+A Diagram full screen and read-only, from the start of its Animation, stepped through with a click, Space or the arrow keys.
+_Avoid_: Slideshow, play mode
 
 **Prep**:
 What the Notebook gathers for a meeting's Attendees: the Open questions to ask them, the open Tasks shared with them and their recent Journal entries.

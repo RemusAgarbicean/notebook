@@ -11,6 +11,7 @@ import ConfirmDialog from '@/components/ui/ConfirmDialog.vue'
 import { copyText } from '@/lib/clipboard'
 import { iframeCode } from '@/features/diagram/model/embed'
 import type { ExportTheme } from '@/features/diagram/composables/useDiagramExport'
+import type { EmbedPlayback } from '@/features/diagram/model/embed-animation'
 
 // The Embed dialog: choose the iframe's size and theme, and copy the code that puts the Diagram, read-only, in another page.
 const props = defineProps<{
@@ -20,7 +21,10 @@ const props = defineProps<{
   theme: ExportTheme
   /** True while the page is drawn again in another theme. */
   busy?: boolean
+  /** The Diagram has an Animation: then how it plays in the page can be chosen. */
+  animated?: boolean
 }>()
+const playback = defineModel<EmbedPlayback>('playback', { default: () => ({ autoplay: true, loop: false }) })
 const emit = defineEmits<{ theme: [theme: ExportTheme]; copied: []; refused: []; cancel: [] }>()
 const THEMES: Record<ExportTheme, string> = { light: 'Light', dark: 'Dark' }
 
@@ -61,6 +65,17 @@ async function copy() {
           {{ name }}
         </button>
       </div>
+    </div>
+    <div v-if="animated" role="group" aria-label="Animation" class="flex flex-wrap items-center gap-x-4 gap-y-1">
+      Animation
+      <label class="flex items-center gap-1" title="Play as soon as the page shows it; otherwise it waits at the start for Play">
+        <input data-testid="embed-autoplay" type="checkbox" :checked="playback.autoplay" @change="playback = { ...playback, autoplay: ($event.target as HTMLInputElement).checked }" />
+        Play by itself
+      </label>
+      <label class="flex items-center gap-1" title="Start again at the end">
+        <input data-testid="embed-loop" type="checkbox" :checked="playback.loop" @change="playback = { ...playback, loop: ($event.target as HTMLInputElement).checked }" />
+        Loop
+      </label>
     </div>
     <textarea
       data-testid="embed-code"

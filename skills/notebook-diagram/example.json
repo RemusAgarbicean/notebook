@@ -24,13 +24,24 @@
   ],
   "edges": [
     { "from": "start", "to": "req" },
-    { "from": "req", "to": "approve" },
-    { "from": "approve", "to": "po", "label": "yes" },
+    { "id": "to-approve", "from": "req", "to": "approve" },
+    { "id": "approved", "from": "approve", "to": "po", "label": "yes" },
     { "from": "approve", "to": "rework", "label": "no", "color": "red" },
     { "from": "rework", "to": "approve", "label": "resubmit", "color": "red", "line": "dashed" },
     { "from": "po", "to": "ariba", "arrow": "none", "line": "dashed" },
     { "from": "po", "to": "match", "width": "medium" },
-    { "from": "match", "to": "pay", "width": "medium" },
+    { "id": "to-pay", "from": "match", "to": "pay", "width": "medium" },
     { "from": "tip", "to": "approve", "arrow": "none", "line": "dashed" }
+  ],
+  "animation": [
+    { "target": "req", "effect": "glow", "color": "blue" },
+    { "target": "to-approve", "effect": "token" },
+    { "target": "approve", "effect": "pulse" },
+    { "pause": true },
+    { "target": "approved", "effect": "color", "color": "green" },
+    { "target": "po", "effect": "color", "color": "green", "start": "with" },
+    { "pause": true },
+    { "target": "to-pay", "effect": "flow", "start": "with" },
+    { "target": "pay", "effect": "glow", "color": "green", "duration": 2 }
   ]
 }

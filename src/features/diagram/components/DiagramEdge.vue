@@ -2,12 +2,16 @@
 import { BaseEdge, getBezierPath, getSmoothStepPath, getStraightPath, useVueFlow, type GraphNode, type Position } from '@vue-flow/core'
 import { computed } from 'vue'
 import { arrowHead, arrowLength, edgeColor, EDGE_WIDTHS, edgeEnd, edgeOptions, INTO_SIDE, keepRight } from '@/features/diagram/model/canvas'
+import { lineLook } from '@/features/diagram/model/animation-look'
+import { useAnimationLook } from '@/features/diagram/composables/animation-player'
+import { measurePath } from '@/features/diagram/composables/path-measure'
 
 // Vue Flow's Edge, except that each end picks the side of its Node that faces the other one,
 // and that the path, the dashes, the thickness, the color and the arrowheads follow the Edge's options.
 // What is not declared here (the grey style among it) goes on to BaseEdge, as in Vue Flow's own Edges.
 defineOptions({ inheritAttrs: false })
 const props = defineProps<{
+  id: string
   source: string
   target: string
   sourceNode: GraphNode
@@ -18,15 +22,34 @@ const props = defineProps<{
 }>()
 
 const options = computed(() => edgeOptions(props.data))
-const width = computed(() => EDGE_WIDTHS[options.value.width])
-const color = computed(() => edgeColor(options.value.color))
+// While an Animation plays, its color, thickness, how much of it is drawn and what moves along it come from there.
+const animated = useAnimationLook(() => `e:${props.id}`)
+const look = computed(() => lineLook(animated.value, { color: edgeColor(options.value.color), width: EDGE_WIDTHS[options.value.width] }))
+const width = computed(() => look.value.width)
+const color = computed(() => look.value.color)
+// How long a dash and the gap after it are; a flowing solid Edge gets dashes while it flows.
+const dashes = computed(() => (options.value.line === 'dashed' || look.value.flow !== null ? [width.value * 4, width.value * 2.5] : null))
 // Inline, as the default grey is: html-to-image loses what CSS gives SVG. `--width` lets the selected look build on it.
-const lineStyle = computed(() => ({
-  stroke: color.value,
-  strokeWidth: width.value,
-  '--width': `${width.value}px`,
-  ...(options.value.line === 'dashed' && { strokeDasharray: `${width.value * 4} ${width.value * 2.5}` }),
-}))
+const lineStyle = computed(() => {
+  const { draw, flow } = look.value
+  const style: Record<string, string | number> = { stroke: color.value, strokeWidth: width.value, '--width': `${width.value}px` }
+  if (draw < 1) {
+    // Drawn on: one dash as long as the line, moved back by what is not drawn yet.
+    const length = measurePath(drawn.value.d).length
+    Object.assign(style, { strokeDasharray: `${length} ${length + 1}`, strokeDashoffset: length * (1 - draw) })
+  } else if (dashes.value) {
+    style.strokeDasharray = dashes.value.join(' ')
+    // Flowing: the dashes move along the line, four lengths of dash and gap a round.
+    if (flow !== null) style.strokeDashoffset = -flow * 4 * (dashes.value[0] + dashes.value[1])
+  }
+  return style
+})
+// The tokens travelling along it now, as points.
+const tokens = computed(() => {
+  if (!look.value.tokens.length) return []
+  const path = measurePath(drawn.value.d)
+  return look.value.tokens.map(({ p, color }) => ({ ...path.at(p * path.length), color }))
+})
 const box = (n: GraphNode) => ({ ...n.computedPosition, ...n.dimensions })
 // Half of a two-way pair: another Edge runs the other way between the same Nodes.
 const { edges } = useVueFlow()
@@ -54,13 +77,30 @@ const drawn = computed(() => {
 </script>
 
 <template>
-  <BaseEdge
-    v-bind="$attrs"
-    :path="drawn.d"
-    :label-x="drawn.labelX"
-    :label-y="drawn.labelY"
-    :style="lineStyle"
-  />
-  <!-- Arrowheads are shapes of their own, colored inline: SVG markers and CSS colors do not survive the PNG export. -->
-  <polygon v-for="points in drawn.heads" :key="points" class="diagram-arrow" :points="points" :style="{ fill: color, stroke: 'none' }" />
+  <g :style="look.opacity < 1 ? { opacity: look.opacity } : undefined">
+    <!-- An Edge still drawing itself on shows its label once it is whole. -->
+    <BaseEdge
+      v-bind="$attrs"
+      :id="id"
+      :label="look.draw < 1 ? undefined : $attrs.label"
+      :path="drawn.d"
+      :label-x="drawn.labelX"
+      :label-y="drawn.labelY"
+      :style="lineStyle"
+    />
+    <!-- Arrowheads are shapes of their own, colored inline: SVG markers and CSS colors do not survive the PNG export. -->
+    <template v-if="look.draw >= 1">
+      <polygon v-for="points in drawn.heads" :key="points" class="diagram-arrow" :points="points" :style="{ fill: color, stroke: 'none' }" />
+    </template>
+    <circle
+      v-for="(token, i) in tokens"
+      :key="i"
+      data-testid="edge-token"
+      class="diagram-token"
+      :cx="token.x"
+      :cy="token.y"
+      :r="3 + width"
+      :style="{ fill: token.color, stroke: 'var(--dg-bg)', strokeWidth: 1.5 }"
+    />
+  </g>
 </template>

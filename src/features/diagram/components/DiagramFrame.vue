@@ -3,6 +3,8 @@ import { computed, useTemplateRef } from 'vue'
 import { borderClass, borderPx } from '@/features/diagram/model/borders'
 import type { NodeData } from '@/features/diagram/model/canvas'
 import { fillVars } from '@/features/diagram/model/fills'
+import { boxLook } from '@/features/diagram/model/animation-look'
+import { useAnimationLook } from '@/features/diagram/composables/animation-player'
 import { useLabelEdit } from '@/features/diagram/composables/label-edit'
 import ResizeHandles from './ResizeHandles.vue'
 
@@ -13,6 +15,9 @@ const props = defineProps<{ id: string; data: NodeData; selected?: boolean }>()
 
 const input = useTemplateRef('input')
 const root = useTemplateRef('root')
+// While an Animation plays: shown or not, size, glow and fill.
+const animated = useAnimationLook(() => `n:${props.id}`)
+const motion = computed(() => boxLook(animated.value, props.data.fill, 'transparent'))
 const { editing, edit, commit, end } = useLabelEdit(props.id, input, root)
 
 const size = computed(() => ({ width: `${props.data.width ?? FRAME_SIZE.width}px`, height: `${props.data.height ?? FRAME_SIZE.height}px` }))
@@ -25,7 +30,7 @@ const MIN_SIZE = { width: 96, height: 64 }
 </script>
 
 <template>
-  <div ref="root" data-testid="diagram-frame" class="diagram-frame" :class="[borderClass(data.border), { filled: data.fill }]" :style="[fillVars(data.fill), size, { borderWidth: `${borderPx(data.borderWidth)}px` }]">
+  <div ref="root" data-testid="diagram-frame" class="diagram-frame" :class="[borderClass(data.border), { filled: data.fill || motion.filled }]" :style="[fillVars(data.fill), size, { borderWidth: `${borderPx(data.borderWidth)}px` }, motion.style]">
     <div data-edit class="diagram-frame-title" @dblclick="edit()">
       <input
         v-if="editing"

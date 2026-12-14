@@ -2,33 +2,35 @@
 import '@vue-flow/core/dist/style.css'
 import '@vue-flow/core/dist/theme-default.css'
 import '../diagram.css'
-import { VueFlow, type EdgeComponent, type NodeComponent } from '@vue-flow/core'
-import { computed, markRaw } from 'vue'
+import { VueFlow } from '@vue-flow/core'
+import { Pause, Play, StepForward } from 'lucide-vue-next'
+import { computed } from 'vue'
 import { getRecord } from '@/core/records'
-import { DIVIDER_TYPE, FRAME_TYPE, NODE_TYPE, parseCanvas, TEXT_TYPE } from '@/features/diagram/model/canvas'
-import DiagramEdge from './DiagramEdge.vue'
-import DiagramFrame from './DiagramFrame.vue'
-import DiagramNode from './DiagramNode.vue'
-import DiagramText from './DiagramText.vue'
-import DiagramDivider from './DiagramDivider.vue'
+import { parseAnimation, resolve } from '@/features/diagram/model/animation'
+import { parseCanvas } from '@/features/diagram/model/canvas'
+import { prefersReducedMotion, provideAnimationLook, usePlayer } from '@/features/diagram/composables/animation-player'
+import { edgeTypes, nodeTypes } from './flow-types'
 
 // A Diagram drawn as a picture on another Record's page: fitted to its box, nothing to select, drag or edit.
+// One with an Animation shows as stored until Play; then it plays, and stays at the end.
 // The look comes from diagram.css, through the `diagram-canvas` class.
 const props = defineProps<{ id: number; /** Unique on the page, so two previews never share a Vue Flow store. */ flowId: string }>()
 
-const nodeTypes = {
-  [NODE_TYPE]: markRaw(DiagramNode) as unknown as NodeComponent,
-  [FRAME_TYPE]: markRaw(DiagramFrame) as unknown as NodeComponent,
-  [TEXT_TYPE]: markRaw(DiagramText) as unknown as NodeComponent,
-  [DIVIDER_TYPE]: markRaw(DiagramDivider) as unknown as NodeComponent,
-}
-const edgeTypes = { default: markRaw(DiagramEdge) as unknown as EdgeComponent }
-
 const canvas = computed(() => parseCanvas(getRecord('diagram', props.id)?.canvas as string | null))
+const schedule = computed(() => {
+  const { nodes, edges, animation } = canvas.value
+  const ids = { node: new Set(nodes.map((n) => n.id)), edge: new Set(edges.map((e) => e.id)) }
+  return resolve(parseAnimation(animation), (t) => ids[t.kind].has(t.id), { reduced: prefersReducedMotion() })
+})
+const player = usePlayer(schedule)
+provideAnimationLook(player.frame)
+const animated = computed(() => schedule.value.timings.length > 0)
+const stepped = computed(() => schedule.value.pauses.length > 0)
+const button = 'flex size-6 items-center justify-center rounded-md hover:bg-accent [&>svg]:size-3.5'
 </script>
 
 <template>
-  <div class="diagram-canvas h-full">
+  <div class="diagram-canvas relative h-full">
     <VueFlow
       :id="flowId"
       :nodes="canvas.nodes"
@@ -48,5 +50,20 @@ const canvas = computed(() => parseCanvas(getRecord('diagram', props.id)?.canvas
       fit-view-on-init
       class="h-full"
     />
+    <!-- @click.stop: the picture around this opens the Diagram on a click; these buttons only play it. -->
+    <div v-if="animated" role="toolbar" aria-label="Animation" class="absolute right-1 bottom-1 z-10 flex rounded-md border bg-popover shadow-sm" @click.stop>
+      <button
+        type="button"
+        :class="button"
+        :aria-label="player.playing.value ? 'Pause' : 'Play'"
+        :title="player.playing.value ? 'Pause' : 'Play the Animation'"
+        @click="player.playing.value ? player.pause() : player.play()"
+      >
+        <component :is="player.playing.value ? Pause : Play" />
+      </button>
+      <button v-if="stepped" type="button" :class="button" aria-label="Next step" title="Next step: play on to the next Pause" @click="player.next()">
+        <StepForward />
+      </button>
+    </div>
   </div>
 </template>

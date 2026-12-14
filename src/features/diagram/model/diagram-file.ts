@@ -2,12 +2,13 @@ import { Position } from '@vue-flow/core'
 import { RECORD_TYPES, type RecordType } from '@/core/record-types'
 import { frameAround, type Box } from './arrange'
 import { BORDER_NAMES, BORDER_WIDTHS, storedBorder, storedBorderWidth, type BorderName, type BorderWidth } from './borders'
-import { DIVIDER_TYPE, EDGE_COLORS, EDGE_WIDTHS, edgeData, FRAME_TYPE, NODE_TYPE, serialiseCanvas, TEXT_TYPE, viewportFor, type EdgeOptions, type NodeData } from './canvas'
+import { DIVIDER_TYPE, EDGE_COLORS, EDGE_WIDTHS, edgeData, edgeOptions, FRAME_TYPE, NODE_TYPE, serialiseCanvas, TEXT_TYPE, viewportFor, type Canvas, type EdgeOptions, type NodeData } from './canvas'
 import { FRAME_SIZE } from '@/features/diagram/components/DiagramFrame.vue'
 import { TEXT_WIDTH } from '@/features/diagram/components/DiagramText.vue'
-import { placeDivider, withLine } from './divider'
+import { dividerEnds, lineOptions, placeDivider, withLine } from './divider'
 import { FILL_NAMES, isCustomColor, type CustomColor } from './fills'
 import { tidy, type Direction } from './layout'
+import { EASING_NAMES, EFFECT_NAMES, EFFECTS, parseAnimation, storedAnimation, VARIANTS, type EffectName } from './animation'
 import { SHAPE_NAMES, shapeLayout, shapeOf, type ShapeName } from './shapes'
 
 // A Diagram file: a whole Diagram as JSON, written by hand or by an agent, imported as a new Diagram.
@@ -22,7 +23,7 @@ export type ImportedDiagram = {
   notes: string
   /** The canvas, as `diagram.canvas` stores it. */
   canvas: string
-  counts: { nodes: number; frames: number; texts: number; dividers: number; edges: number }
+  counts: { nodes: number; frames: number; texts: number; dividers: number; edges: number; cues: number }
   /** Linked Nodes whose Record isn't in the Notebook: they are plain text instead. */
   unlinked: string[]
 }
@@ -85,7 +86,7 @@ export function readDiagramFile(text: string, find: FindRecord): ImportedDiagram
     return v
   }
 
-  const top = fields('The file', file, ['format', 'version', 'title', 'notes', 'layout', 'snap', 'nodes', 'frames', 'texts', 'dividers', 'edges'])
+  const top = fields('The file', file, ['format', 'version', 'title', 'notes', 'layout', 'snap', 'nodes', 'frames', 'texts', 'dividers', 'edges', 'animation'])
   if (!top) return { errors }
   if (top.format !== DIAGRAM_FORMAT) fail('format', `should be "${DIAGRAM_FORMAT}"`)
   if (top.version !== DIAGRAM_VERSION) fail('version', `should be ${DIAGRAM_VERSION}`)
@@ -94,14 +95,17 @@ export function readDiagramFile(text: string, find: FindRecord): ImportedDiagram
   const direction: Direction = oneOf('layout', top.layout, ['LR', 'TB'] as const) ?? 'LR'
   if (top.snap !== undefined && typeof top.snap !== 'boolean') fail('snap', 'should be true or false')
 
-  // --- Nodes, Frames and Texts, one id space: an Edge names Nodes, a Frame names what it contains.
-  type Kind = 'Node' | 'Frame' | 'Text'
+  // --- Nodes, Frames, Texts, and the Edges and Dividers that have one: one id space. An Edge names Nodes,
+  // a Frame names what it contains, a Cue names what it animates.
+  type Kind = 'Node' | 'Frame' | 'Text' | 'Divider' | 'Edge'
   const ids = new Map<string, { internal: string; kind: Kind }>()
+  let placedCount = 0 // Nodes, Frames and Texts: their canvas ids are 1, 2, 3… in the order they are read
   const claim = (at: string, v: unknown, kind: Kind) => {
     const id = str(at, v, { required: true, nonEmpty: true })
     if (id === undefined) return
-    if (ids.has(id)) return void fail(at, `"${id}" is already the id of another Node, Frame or Text`)
-    ids.set(id, { internal: String(ids.size + 1), kind })
+    if (ids.has(id)) return void fail(at, `"${id}" is already the id of another ${ids.get(id)!.kind}`)
+    // An Edge's or a Divider's canvas id is known once all of them are read.
+    ids.set(id, { internal: kind === 'Edge' || kind === 'Divider' ? '' : String(++placedCount), kind })
     return id
   }
   const place = (at: string, n: Obj) => ({ x: num(`${at}.x`, n.x), y: num(`${at}.y`, n.y), width: num(`${at}.width`, n.width, { positive: true }), height: num(`${at}.height`, n.height, { positive: true }) })
@@ -161,16 +165,18 @@ export function readDiagramFile(text: string, find: FindRecord): ImportedDiagram
     if (id !== undefined && text !== undefined) texts.push({ id, data: { label: text.trim(), fill }, box: place(at, t) })
   })
   // Dividers are lines at points of the canvas; nothing names them, so they have no id.
-  const dividers: { a: { x: number; y: number }; b: { x: number; y: number }; data: object }[] = []
+  const dividers: { a: { x: number; y: number }; b: { x: number; y: number }; data: object; id?: string }[] = []
   array('dividers', top.dividers).forEach((value, i) => {
     const at = `dividers[${i}]`
-    const d = fields(at, value, ['x1', 'y1', 'x2', 'y2', 'line', 'width', 'color'])
+    const d = fields(at, value, ['id', 'x1', 'y1', 'x2', 'y2', 'line', 'width', 'color'])
     if (!d) return
+    // Only a Cue needs to name a Divider.
+    const id = d.id === undefined ? undefined : claim(`${at}.id`, d.id, 'Divider')
     const [x1, y1, x2, y2] = (['x1', 'y1', 'x2', 'y2'] as const).map((k) => (d[k] === undefined ? void fail(`${at}.${k}`, 'is required') : num(`${at}.${k}`, d[k])))
     const line = oneOf(`${at}.line`, d.line, LINES) ?? 'solid'
     const width = oneOf(`${at}.width`, d.width, Object.keys(EDGE_WIDTHS) as EdgeOptions['width'][]) ?? 'thin'
     const color_ = color(`${at}.color`, d.color, Object.keys(EDGE_COLORS) as (keyof typeof EDGE_COLORS)[]) ?? 'grey'
-    if ([x1, y1, x2, y2].every((v) => v !== undefined)) dividers.push({ a: { x: x1!, y: y1! }, b: { x: x2!, y: y2! }, data: withLine({}, { line, width, color: color_ }) })
+    if ([x1, y1, x2, y2].every((v) => v !== undefined)) dividers.push({ a: { x: x1!, y: y1! }, b: { x: x2!, y: y2! }, data: withLine({}, { line, width, color: color_ }), id })
   })
   // Checked once every id is known, so a Frame may name a Node listed after it.
   const inFrame = new Map<string, string>()
@@ -179,23 +185,25 @@ export function readDiagramFile(text: string, find: FindRecord): ImportedDiagram
       const at = `frames[${i}].contains[${j}]`
       const target = ids.get(c)
       if (!target) fail(at, `"${c}" isn't the id of a Node`)
-      else if (target.kind !== 'Node') fail(at, `"${c}" is a ${target.kind}; a Frame contains Nodes only`)
+      else if (target.kind !== 'Node') fail(at, `"${c}" is ${a(target.kind)}; a Frame contains Nodes only`)
       else if (inFrame.has(c)) fail(at, `"${c}" is already in Frame "${inFrame.get(c)}"`)
       else inFrame.set(c, f.id)
     }),
   )
 
-  const edges: { source: string; target: string; label?: string; data: object }[] = []
+  const edges: { source: string; target: string; label?: string; data: object; id?: string }[] = []
   array('edges', top.edges).forEach((value, i) => {
     const at = `edges[${i}]`
-    const e = fields(at, value, ['from', 'to', 'label', 'arrow', 'line', 'path', 'width', 'color'])
+    const e = fields(at, value, ['id', 'from', 'to', 'label', 'arrow', 'line', 'path', 'width', 'color'])
     if (!e) return
+    // Only a Cue needs to name an Edge.
+    const id = e.id === undefined ? undefined : claim(`${at}.id`, e.id, 'Edge')
     const end = (key: 'from' | 'to') => {
       const id = str(`${at}.${key}`, e[key], { required: true })
       if (id === undefined) return
       const target = ids.get(id)
       if (!target) return void fail(`${at}.${key}`, `"${id}" isn't the id of a Node`)
-      if (target.kind !== 'Node') return void fail(`${at}.${key}`, `"${id}" is a ${target.kind}; Edges join Nodes`)
+      if (target.kind !== 'Node') return void fail(`${at}.${key}`, `"${id}" is ${a(target.kind)}; Edges join Nodes`)
       return target.internal
     }
     const [source, target] = [end('from'), end('to')]
@@ -207,7 +215,53 @@ export function readDiagramFile(text: string, find: FindRecord): ImportedDiagram
       width: oneOf(`${at}.width`, e.width, Object.keys(EDGE_WIDTHS) as EdgeOptions['width'][]) ?? 'thin',
       color: color(`${at}.color`, e.color, Object.keys(EDGE_COLORS) as (keyof typeof EDGE_COLORS)[]) ?? 'grey',
     }
-    if (source && target) edges.push({ source, target, ...(label?.trim() && { label: label.trim() }), data: edgeData(options) })
+    if (source && target) edges.push({ source, target, ...(label?.trim() && { label: label.trim() }), data: edgeData(options), id })
+  })
+  edges.forEach((e, i) => e.id && (ids.get(e.id)!.internal = String(i + 1)))
+  dividers.forEach((d, i) => d.id && (ids.get(d.id)!.internal = String(placedCount + i + 1)))
+
+  // --- The Animation: Cues name what they animate by its id in the file.
+  const cues: object[] = []
+  array('animation', top.animation).forEach((value, i) => {
+    const at = `animation[${i}]`
+    const id = String(i + 1)
+    if (isObj(value) && 'pause' in value) {
+      if (fields(at, value, ['pause']) && value.pause !== true) fail(`${at}.pause`, 'should be true')
+      return void cues.push({ id, pause: true })
+    }
+    const c = fields(at, value, ['target', 'effect', 'start', 'delay', 'duration', 'easing', 'variant', 'color', 'scale', 'width', 'repeat'])
+    if (!c) return
+    const name = str(`${at}.target`, c.target, { required: true })
+    const target = name === undefined ? undefined : ids.get(name)
+    if (name !== undefined && !target) fail(`${at}.target`, `"${name}" isn't the id of a Node, Frame, Text, Divider or Edge`)
+    const effect = c.effect === undefined ? void fail(`${at}.effect`, 'is required') : oneOf<EffectName>(`${at}.effect`, c.effect, EFFECT_NAMES)
+    const kind = target?.kind === 'Edge' ? 'edge' : 'node'
+    if (effect && target) {
+      const fits = (EFFECTS[effect].kinds as readonly string[]).includes(kind) && (target.kind !== 'Divider' || ['appear', 'disappear', 'color'].includes(effect))
+      if (!fits) fail(`${at}.effect`, `"${effect}" doesn't apply to ${a(target.kind)}; it can take ${list(EFFECT_NAMES.filter((e) => (EFFECTS[e].kinds as readonly string[]).includes(kind) && (target.kind !== 'Divider' || ['appear', 'disappear', 'color'].includes(e))))}`)
+    }
+    // Each option belongs to some Effects only.
+    const only = (key: string, effects: EffectName[]) => c[key] !== undefined && effect && !effects.includes(effect) && void fail(`${at}.${key}`, `is for ${list(effects)} only`)
+    only('variant', ['appear', 'disappear'])
+    only('color', ['color', 'glow', 'token'])
+    only('scale', ['size'])
+    only('width', ['thickness'])
+    only('repeat', ['pulse', 'flow', 'token'])
+    let start: unknown = 'after'
+    if (typeof c.start === 'number' && Number.isFinite(c.start) && c.start >= 0) start = { at: c.start }
+    else if (c.start === 'with' || c.start === 'after') start = c.start
+    else if (c.start !== undefined) fail(`${at}.start`, 'should be "after", "with" or a number of seconds from the start of its Step')
+    const delay = num(`${at}.delay`, c.delay)
+    if (delay !== undefined && delay < 0) fail(`${at}.delay`, "can't be less than 0")
+    const duration = num(`${at}.duration`, c.duration, { positive: true })
+    oneOf(`${at}.easing`, c.easing, EASING_NAMES)
+    if (c.variant !== undefined && effect && target) oneOf(`${at}.variant`, c.variant, VARIANTS[kind])
+    if (c.color !== undefined && effect && target)
+      effect === 'color' && kind === 'node' && target.kind !== 'Divider' ? color(`${at}.color`, c.color, FILL_NAMES) : color(`${at}.color`, c.color, Object.keys(EDGE_COLORS))
+    const scale = num(`${at}.scale`, c.scale, { positive: true })
+    oneOf(`${at}.width`, c.width, Object.keys(EDGE_WIDTHS))
+    if (c.repeat !== undefined && c.repeat !== 'end' && !(Number.isInteger(c.repeat) && (c.repeat as number) >= 1)) fail(`${at}.repeat`, 'should be "end" or a whole number of times, 1 or more')
+    if (name && target && effect) cues.push({ id, target: { kind, id: name }, effect, start, delay, duration, easing: c.easing, variant: c.variant, color: c.color, scale, width: c.width, repeat: c.repeat })
   })
 
   // --- Where everything goes: as the file says, or laid out as Tidy would.
@@ -257,7 +311,7 @@ export function readDiagramFile(text: string, find: FindRecord): ImportedDiagram
     }),
     ...dividers.map((d, i) => {
       const { position, ends } = placeDivider(d.a, d.b)
-      return { id: String(ids.size + i + 1), type: DIVIDER_TYPE, position, data: { ...ends, ...d.data } }
+      return { id: String(placedCount + i + 1), type: DIVIDER_TYPE, position, data: { ...ends, ...d.data } }
     }),
   ]
   const lines = dividers.map(({ a, b }) => ({ x: Math.min(a.x, b.x), y: Math.min(a.y, b.y), width: Math.abs(a.x - b.x), height: Math.abs(a.y - b.y) }))
@@ -268,14 +322,19 @@ export function readDiagramFile(text: string, find: FindRecord): ImportedDiagram
     notes,
     canvas: serialiseCanvas({
       nodes: canvasNodes,
-      edges: edges.map((e, i) => ({ id: String(i + 1), type: 'default', ...e })),
+      edges: edges.map(({ id: _, ...e }, i) => ({ id: String(i + 1), type: 'default', ...e })),
       viewport: { x, y, zoom },
       snap: top.snap === true,
+      // Each Cue's target by its canvas id now: a Cue was read only when its target was found.
+      animation: storedAnimation(parseAnimation(cues.map((c) => ('target' in c ? { ...c, target: { ...(c.target as object), id: internal((c.target as { id: string }).id) } } : c)))),
     }),
-    counts: { nodes: nodes.length, frames: frames.length, texts: texts.length, dividers: dividers.length, edges: edges.length },
+    counts: { nodes: nodes.length, frames: frames.length, texts: texts.length, dividers: dividers.length, edges: edges.length, cues: cues.filter((c) => 'target' in c).length },
     unlinked,
   }
 }
+
+/** "a Node", "an Edge". */
+const a = (kind: string) => `${/^[AEIOU]/.test(kind) ? 'an' : 'a'} ${kind}`
 
 // shortcut: the viewport fits a canvas of about this size; a much smaller window shows part of the Diagram until "Fit" is pressed.
 const SCREEN = { width: 900, height: 470 }
@@ -300,3 +359,104 @@ function guessTextHeight(text: string, width: number): number {
   const lines = text.split('\n').reduce((n, l) => n + Math.max(1, Math.ceil(l.length / perLine)), 0)
   return lines * 17 + 14
 }
+
+// --- Writing a Diagram file: the inverse of readDiagramFile, so a Diagram exported and imported again is the same Diagram.
+
+/** The title of the Record a linked Node points at, or undefined when it is gone. */
+export type TitleOf = (type: RecordType, id: number) => string | undefined
+
+/**
+ * A Diagram as a Diagram file, with every position, so it imports exactly as it is. Ids come from the labels
+ * ("approve", "approve-2"); Edges and Dividers get one only when a Cue needs to name them.
+ */
+export function writeDiagramFile(title: string, notes: string, canvas: Canvas, titleOf: TitleOf): object {
+  const taken = new Set<string>()
+  const slug = (text: unknown, fallback: string) => {
+    const base = String(text ?? '').toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 24).replace(/-+$/, '') || fallback
+    let id = base
+    for (let n = 2; taken.has(id); n++) id = `${base}-${n}`
+    taken.add(id)
+    return id
+  }
+  const animation = parseAnimation(canvas.animation)
+  const animated = new Set(animation.flatMap((i) => ('target' in i ? [`${i.target.kind} ${i.target.id}`] : [])))
+  const fileId = new Map<string, string>()
+  const at = (n: { position: { x: number; y: number } }) => ({ x: n.position.x, y: n.position.y })
+  const size = (d: { width?: number; height?: number }) => ({ ...(d.width !== undefined && { width: d.width }), ...(d.height !== undefined && { height: d.height }) })
+  const look = (d: NodeData) => ({ ...(d.fill && { fill: d.fill }), ...(d.border && { border: d.border }), ...(d.borderWidth && { borderWidth: d.borderWidth }) })
+
+  const nodes: object[] = []
+  const frames: object[] = []
+  const texts: object[] = []
+  const dividers: object[] = []
+  for (const n of canvas.nodes) {
+    const d = (n.data ?? { label: '' }) as NodeData
+    if (n.type === FRAME_TYPE) {
+      const id = slug(d.label, 'frame')
+      fileId.set(`node ${n.id}`, id)
+      frames.push({ id, label: d.label, ...look(d), ...at(n), ...size(d) })
+    } else if (n.type === TEXT_TYPE) {
+      const id = slug(d.label.split('\n')[0].replace(/[#*`_[\]]/g, ''), 'text')
+      fileId.set(`node ${n.id}`, id)
+      texts.push({ id, text: d.label, ...(d.fill && { fill: d.fill }), ...at(n), ...size(d) })
+    } else if (n.type === DIVIDER_TYPE) {
+      const [a, b] = dividerEnds(n.position, n.data as object)
+      const { line, width, color } = lineOptions(n.data)
+      const id = animated.has(`node ${n.id}`) ? slug('', 'divider') : undefined
+      if (id) fileId.set(`node ${n.id}`, id)
+      dividers.push({ ...(id && { id }), x1: a.x, y1: a.y, x2: b.x, y2: b.y, ...(line !== 'solid' && { line }), ...(width !== 'thin' && { width }), ...(color !== 'grey' && { color }) })
+    } else {
+      const linked = d.recordType && d.recordId !== undefined ? titleOf(d.recordType as RecordType, d.recordId) : undefined
+      const id = slug(linked ?? d.label, 'node')
+      fileId.set(`node ${n.id}`, id)
+      nodes.push({
+        id,
+        ...(linked === undefined ? { label: d.label } : { link: { type: d.recordType, title: linked } }),
+        ...(d.shape && { shape: d.shape }),
+        ...look(d),
+        ...at(n),
+        ...size(d),
+      })
+    }
+  }
+  const edges = canvas.edges.map((e) => {
+    const { arrow, line, path, width, color } = edgeOptions(e.data)
+    const id = animated.has(`edge ${e.id}`) ? slug(e.label || `${fileId.get(`node ${e.source}`)}-${fileId.get(`node ${e.target}`)}`, 'edge') : undefined
+    if (id) fileId.set(`edge ${e.id}`, id)
+    return {
+      ...(id && { id }),
+      from: fileId.get(`node ${e.source}`),
+      to: fileId.get(`node ${e.target}`),
+      ...(e.label && { label: String(e.label) }),
+      // The file's default arrow is "end"; a canvas Edge without one has none.
+      ...(arrow !== 'end' && { arrow }),
+      ...(line !== 'solid' && { line }),
+      ...(path !== 'curved' && { path }),
+      ...(width !== 'thin' && { width }),
+      ...(color !== 'grey' && { color }),
+    }
+  })
+  const cues = animation.flatMap((item): Record<string, unknown>[] => {
+    if (!('target' in item)) return [{ pause: true }]
+    const target = fileId.get(`${item.target.kind} ${item.target.id}`)
+    if (!target) return []
+    const { id: _, target: __, start, ...rest } = (storedAnimation([item]) as Record<string, unknown>[])[0]
+    return [{ target, ...rest, ...(start !== undefined && { start: typeof start === 'object' ? (start as { at: number }).at : start }) }]
+  })
+  const lr = canvas.nodes.some((n) => n.sourcePosition === Position.Right)
+  return {
+    format: DIAGRAM_FORMAT,
+    version: DIAGRAM_VERSION,
+    title,
+    ...(notes.trim() && { notes }),
+    layout: lr ? 'LR' : 'TB',
+    ...(canvas.snap && { snap: true }),
+    ...(nodes.length && { nodes }),
+    ...(frames.length && { frames }),
+    ...(texts.length && { texts }),
+    ...(dividers.length && { dividers }),
+    ...(edges.length && { edges }),
+    ...(cues.some((c) => 'target' in c) && { animation: cues }),
+  }
+}
+
