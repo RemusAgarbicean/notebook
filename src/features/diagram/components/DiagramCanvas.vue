@@ -8,7 +8,7 @@ import { Background } from '@vue-flow/background'
 import { Controls } from '@vue-flow/controls'
 import { Position, useVueFlow, VueFlow, type Edge, type GraphNode, type Node } from '@vue-flow/core'
 import { MiniMap } from '@vue-flow/minimap'
-import { useDebounceFn, useEventListener } from '@vueuse/core'
+import { useDebounceFn, useEventListener, useLocalStorage } from '@vueuse/core'
 import {
   AlignCenterHorizontal,
   AlignCenterVertical,
@@ -143,6 +143,8 @@ provideAnimationLook(player.frame, computed(() => schedule.value.styles))
 const showTimeline = ref(false)
 // The Animate dock beside the drawing while the timeline is open, and the Cue or Pause picked in both.
 const showDock = ref(true)
+// How tall the timeline is, in pixels: dragged by its top edge, and kept for the next Diagram.
+const timelineHeight = useLocalStorage('diagram-timeline-height', 224)
 const picked = ref<string | null>(null)
 const dock = useTemplateRef('dock')
 function toDock(at: 'effects' | 'curve' | 'show') {
@@ -795,7 +797,7 @@ const tool =
 </script>
 
 <template>
-  <!-- Full screen covers the page column; left-56 is the sidebar's width. With the timeline open the box grows by its height, so the drawing keeps its room. -->
+  <!-- Full screen covers the page column; left-56 is the sidebar's width. With the timeline open the box grows by the timeline's height, so the drawing keeps its room. -->
   <section
     ref="root"
     v-tooltips
@@ -804,7 +806,8 @@ const tool =
     class="diagram-canvas flex flex-col bg-background"
     @contextmenu.capture="onContextMenu"
     @keydown="onAreaKey"
-    :class="[fullScreen ? 'fixed inset-y-0 right-0 left-56 z-10' : showTimeline ? 'h-[46rem] rounded-md border' : 'h-[32rem] rounded-md border', { exporting, 'export-light': exporting && exportTheme === 'light', 'export-dark': exporting && exportTheme === 'dark' }]"
+    :style="!fullScreen && showTimeline ? { height: `calc(32rem + ${timelineHeight}px)` } : undefined"
+    :class="[fullScreen ? 'fixed inset-y-0 right-0 left-56 z-10' : showTimeline ? 'rounded-md border' : 'h-[32rem] rounded-md border', { exporting, 'export-light': exporting && exportTheme === 'light', 'export-dark': exporting && exportTheme === 'dark' }]"
   >
     <!-- Groups of icon buttons; each names itself to a screen reader and in its tooltip, with its shortcut. -->
     <div data-testid="diagram-toolbar" role="toolbar" aria-label="Diagram" class="relative flex flex-wrap items-center gap-x-3 gap-y-1 border-b px-2 py-1">
@@ -960,35 +963,33 @@ const tool =
       </div>
     </div>
 
-    <!-- The drawing, with the Captions over it, and the Animate dock beside it, so the drawing keeps its room. -->
-    <div class="flex min-h-0 flex-1">
-      <div class="relative flex min-w-0 flex-1">
-        <VueFlow
-          :id="flowId"
-          :node-types="nodeTypes"
-          :edge-types="edgeTypes"
-          :min-zoom="MIN_ZOOM"
-          :max-zoom="MAX_ZOOM"
-          :delete-key-code="null"
-          :selection-key-code="boxSelect ? true : undefined"
-          :pan-on-drag="boxSelect ? [1] : true"
-          :zoom-on-double-click="false"
-          :snap-to-grid="snap && dragging"
-          :nodes-draggable="!player.playing.value"
-          :snap-grid="[GRID, GRID]"
-          tabindex="-1"
-          class="flex-1 outline-none"
-          @keydown="onCanvasKey"
-          @keydown.capture="onNudge"
-          @dblclick="onDoubleClick"
-          @pointerdown.capture="onCanvasPointerDown"
-        >
-          <Background :gap="GRID" />
-          <Controls :fit-view-params="FIT" />
-          <MiniMap pannable zoomable :width="120" :height="80" />
-        </VueFlow>
-        <AnimationCaptions />
-      </div>
+    <!-- The drawing, with the Captions over it and the Animate dock floating at its right. -->
+    <div class="relative flex min-h-0 flex-1">
+      <VueFlow
+        :id="flowId"
+        :node-types="nodeTypes"
+        :edge-types="edgeTypes"
+        :min-zoom="MIN_ZOOM"
+        :max-zoom="MAX_ZOOM"
+        :delete-key-code="null"
+        :selection-key-code="boxSelect ? true : undefined"
+        :pan-on-drag="boxSelect ? [1] : true"
+        :zoom-on-double-click="false"
+        :snap-to-grid="snap && dragging"
+        :nodes-draggable="!player.playing.value"
+        :snap-grid="[GRID, GRID]"
+        tabindex="-1"
+        class="flex-1 outline-none"
+        @keydown="onCanvasKey"
+        @keydown.capture="onNudge"
+        @dblclick="onDoubleClick"
+        @pointerdown.capture="onCanvasPointerDown"
+      >
+        <Background :gap="GRID" />
+        <Controls :fit-view-params="FIT" />
+        <MiniMap v-if="!(showTimeline && showDock)" pannable zoomable :width="120" :height="80" />
+      </VueFlow>
+      <AnimationCaptions :docked="showTimeline && showDock" />
       <AnimationDock
         v-if="showTimeline && showDock"
         ref="dock"
@@ -1090,6 +1091,7 @@ const tool =
       v-model:picked="picked"
       :player="player"
       :name="targetName"
+      v-model:height="timelineHeight"
       :docked="showDock"
       @update="animation = $event"
       @select="selectTarget"
