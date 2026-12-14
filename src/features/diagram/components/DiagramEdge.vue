@@ -2,7 +2,7 @@
 import { BaseEdge, getBezierPath, getSmoothStepPath, getStraightPath, useVueFlow, type GraphNode, type Position } from '@vue-flow/core'
 import { computed } from 'vue'
 import { arrowHead, arrowLength, edgeColor, EDGE_WIDTHS, edgeEnd, edgeOptions, INTO_SIDE, keepRight } from '@/features/diagram/model/canvas'
-import { lineLook } from '@/features/diagram/model/animation-look'
+import { lineLook, symbolPath } from '@/features/diagram/model/animation-look'
 import { useAnimationLook } from '@/features/diagram/composables/animation-player'
 import { measurePath } from '@/features/diagram/composables/path-measure'
 
@@ -24,7 +24,9 @@ const props = defineProps<{
 const options = computed(() => edgeOptions(props.data))
 // While an Animation plays, its color, thickness, how much of it is drawn and what moves along it come from there.
 const animated = useAnimationLook(() => `e:${props.id}`)
-const look = computed(() => lineLook(animated.value, { color: edgeColor(options.value.color), width: EDGE_WIDTHS[options.value.width] }))
+const look = computed(() =>
+  lineLook(animated.look.value, { color: edgeColor(options.value.color), width: EDGE_WIDTHS[options.value.width] }, animated.styles.value, animated.lit.value),
+)
 const width = computed(() => look.value.width)
 const color = computed(() => look.value.color)
 // How long a dash and the gap after it are; a flowing solid Edge gets dashes while it flows.
@@ -44,11 +46,16 @@ const lineStyle = computed(() => {
   }
   return style
 })
-// The tokens travelling along it now, as points.
+// The tokens travelling along it now: where each is, which way the line runs there, and its symbol.
 const tokens = computed(() => {
   if (!look.value.tokens.length) return []
   const path = measurePath(drawn.value.d)
-  return look.value.tokens.map(({ p, color }) => ({ ...path.at(p * path.length), color }))
+  return look.value.tokens.map(({ p, color, symbol, scale, text }) => {
+    const at = path.at(p * path.length)
+    const [a, b] = [path.at(Math.max(0, p - 0.01) * path.length), path.at(Math.min(1, p + 0.01) * path.length)]
+    const r = (3 + width.value) * scale
+    return { ...at, color, symbol, text, r, d: symbolPath(symbol, r), angle: (Math.atan2(b.y - a.y, b.x - a.x) * 180) / Math.PI }
+  })
 })
 const box = (n: GraphNode) => ({ ...n.computedPosition, ...n.dimensions })
 // Half of a two-way pair: another Edge runs the other way between the same Nodes.
@@ -92,15 +99,19 @@ const drawn = computed(() => {
     <template v-if="look.draw >= 1">
       <polygon v-for="points in drawn.heads" :key="points" class="diagram-arrow" :points="points" :style="{ fill: color, stroke: 'none' }" />
     </template>
-    <circle
-      v-for="(token, i) in tokens"
-      :key="i"
-      data-testid="edge-token"
-      class="diagram-token"
-      :cx="token.x"
-      :cy="token.y"
-      :r="3 + width"
-      :style="{ fill: token.color, stroke: 'var(--dg-bg)', strokeWidth: 1.5 }"
-    />
+    <g v-for="(token, i) in tokens" :key="i" data-testid="edge-token" class="diagram-token" :data-symbol="token.symbol" :transform="`translate(${token.x} ${token.y})`">
+      <circle v-if="token.symbol === 'dot'" :r="token.r" :style="{ fill: token.color, stroke: 'var(--dg-bg)', strokeWidth: 1.5 }" />
+      <!-- An emoji or a word, with a halo in the background color so it reads over the line. -->
+      <template v-else-if="token.symbol === 'text'">
+        <text
+          text-anchor="middle"
+          dominant-baseline="central"
+          :font-size="token.r * 2"
+          :style="{ fill: 'var(--dg-text)', paintOrder: 'stroke', stroke: 'var(--dg-bg)', strokeWidth: 3, strokeLinejoin: 'round' }"
+          >{{ token.text }}</text
+        >
+      </template>
+      <path v-else :d="token.d!" :transform="token.symbol === 'arrow' ? `rotate(${token.angle})` : undefined" :style="{ fill: token.color, stroke: 'var(--dg-bg)', strokeWidth: 1.5, strokeLinejoin: 'round' }" />
+    </g>
   </g>
 </template>

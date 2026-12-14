@@ -10,6 +10,7 @@ import { resolve, type Animation } from '@/features/diagram/model/animation'
 import { MAX_ZOOM, MIN_ZOOM } from '@/features/diagram/model/canvas'
 import { prefersReducedMotion, provideAnimationLook, usePlayer } from '@/features/diagram/composables/animation-player'
 import { edgeTypes, nodeTypes } from './flow-types'
+import AnimationCaptions from './AnimationCaptions.vue'
 
 // Presentation: the Diagram full screen and read-only, at the start of its Animation, stepped through with a click,
 // Space or the arrow keys. Pan and zoom still work, to point at detail. Esc leaves.
@@ -17,9 +18,9 @@ const props = defineProps<{ title: string; canvas: { nodes: Node[]; edges: Edge[
 const emit = defineEmits<{ close: [] }>()
 
 const ids = { node: new Set(props.canvas.nodes.map((n) => n.id)), edge: new Set(props.canvas.edges.map((e) => e.id)) }
-const schedule = computed(() => resolve(props.canvas.animation, (t) => ids[t.kind].has(t.id), { reduced: prefersReducedMotion() }))
+const schedule = computed(() => resolve(props.canvas.animation, (t) => ids[t.kind as 'node' | 'edge'].has(t.id), { reduced: prefersReducedMotion() }))
 const player = usePlayer(schedule)
-provideAnimationLook(player.frame)
+provideAnimationLook(player.frame, computed(() => schedule.value.styles))
 player.mode.value = 'stepping'
 const animated = computed(() => schedule.value.timings.length > 0)
 // How many Steps have played: none at the start.
@@ -114,6 +115,7 @@ const flowId = `presentation-${Math.random().toString(36).slice(2)}`
         @pointerdown.capture="onDown"
         @pointerup.capture="onUp"
       />
+      <AnimationCaptions lift />
       <p class="sr-only" aria-live="polite">{{ stepText }}</p>
       <div
         role="toolbar"

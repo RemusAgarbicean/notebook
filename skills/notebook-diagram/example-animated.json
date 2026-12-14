@@ -1,0 +1,67 @@
+{
+  "format": "notebook-diagram",
+  "version": 1,
+  "title": "Purchase-to-pay, walked through",
+  "notes": "An animated walk through purchase-to-pay, to present: Captions say what each stage is, a document travels along the path, the rejection loop shakes, and the payment Step loops while the presenter talks.",
+  "layout": "LR",
+  "nodes": [
+    { "id": "start", "label": "Need", "shape": "terminator", "fill": "grey" },
+    { "id": "req", "label": "Raise requisition", "shape": "process" },
+    { "id": "approve", "label": "Approved?", "shape": "diamond", "fill": "orange" },
+    { "id": "rework", "label": "Rework request", "shape": "process", "border": "dashed" },
+    { "id": "po", "label": "Purchase order", "shape": "document", "fill": "blue" },
+    { "id": "match", "label": "3-way match", "shape": "process", "fill": "green" },
+    { "id": "pay", "label": "Pay supplier", "shape": "terminator", "fill": "green" }
+  ],
+  "edges": [
+    { "id": "to-req", "from": "start", "to": "req" },
+    { "id": "to-approve", "from": "req", "to": "approve" },
+    { "id": "approved", "from": "approve", "to": "po", "label": "yes" },
+    { "id": "rejected", "from": "approve", "to": "rework", "label": "no", "color": "red" },
+    { "id": "resubmit", "from": "rework", "to": "approve", "label": "resubmit", "color": "red", "line": "dashed" },
+    { "id": "to-match", "from": "po", "to": "match", "width": "medium" },
+    { "id": "to-pay", "from": "match", "to": "pay", "width": "medium" }
+  ],
+  "animation": [
+    { "effect": "caption", "text": "1 · Someone needs something and raises a requisition", "hold": true },
+    { "target": "start", "effect": "appear", "variant": "grow", "easing": "overshoot", "start": "with" },
+    { "target": "to-req", "effect": "appear", "duration": 0.6 },
+    { "target": "req", "effect": "appear", "variant": "slide", "from": "left", "easing": "out" },
+    { "target": "req", "effect": "callout", "text": "Filled in by the requester", "place": "below", "hold": true },
+    { "pause": true },
+
+    { "effect": "caption", "text": "2 · A manager approves it, or sends it back", "hold": true },
+    { "target": "to-approve", "effect": "appear", "start": "with" },
+    { "target": "approve", "effect": "appear", "variant": "grow", "easing": "elastic", "duration": 0.9 },
+    { "target": "to-approve", "effect": "token", "symbol": "text", "text": "📄", "scale": 2.5, "duration": 1.4, "start": "with" },
+    { "target": "rejected", "effect": "appear" },
+    { "target": "rework", "effect": "appear", "variant": "slide", "from": "bottom" },
+    { "target": "rework", "effect": "shake", "start": "with", "delay": 0.4 },
+    { "target": "resubmit", "effect": "appear" },
+    { "target": "resubmit", "effect": "token", "symbol": "arrow", "color": "red", "count": 3, "repeat": 2 },
+    { "target": "approve", "effect": "pulse", "repeat": 2, "start": "with" },
+    { "pause": true },
+
+    { "effect": "caption", "text": "3 · Approved, it becomes a purchase order", "hold": true },
+    { "target": "rework", "effect": "disappear", "start": "with" },
+    { "target": "rejected", "effect": "disappear", "variant": "draw", "start": "with" },
+    { "target": "resubmit", "effect": "disappear", "variant": "draw", "start": "with" },
+    { "target": "approved", "effect": "appear" },
+    { "target": "approved", "effect": "color", "color": "green" },
+    { "target": "po", "effect": "appear", "variant": "grow", "start": "with", "easing": [0.34, 1.8, 0.64, 1] },
+    { "target": "po", "effect": "spotlight", "duration": 2.5 },
+    { "pause": true },
+
+    { "effect": "caption", "text": "4 · The invoice is matched and the supplier paid", "hold": true },
+    { "target": "to-match", "effect": "appear", "start": "with" },
+    { "target": "match", "effect": "appear", "variant": "slide", "from": "top" },
+    { "target": "match", "effect": "spin", "turns": 1, "easing": "in-out" },
+    { "target": "to-pay", "effect": "appear" },
+    { "target": "pay", "effect": "appear", "variant": "grow", "easing": "bounce", "duration": 0.8 },
+    { "target": "to-pay", "effect": "flow", "repeat": "end", "start": "with" },
+    { "target": "to-pay", "effect": "token", "symbol": "text", "text": "💰", "scale": 2.5, "repeat": "end", "duration": 1.6, "start": "with" },
+    { "target": "pay", "effect": "glow", "color": "green", "duration": 2 },
+    { "target": "pay", "effect": "bounce", "repeat": 2 },
+    { "pause": true, "loop": true }
+  ]
+}

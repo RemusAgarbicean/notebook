@@ -228,3 +228,16 @@ Avoid "keyframe", "track", "transition" and "slide" as user-facing words.
 - Vue Flow sets transforms on Node wrapper elements for position. Scale and glow Effects must apply to the inner Node element, never the wrapper, or they will fight the layout.
 - Attached Diagrams and Presentation mount extra Vue Flow stores. Each player must be scoped to its own canvas root, so two previews on one page never drive each other's elements.
 - The flow Effect builds on the dashed line style. On an Edge that is already dashed it moves the existing dashes, and on a solid one it adds temporary dashes.
+
+## Second round: the Animate dock, more Effects, curves and explanations
+
+Asked for after the first round: more Token options, more Effects, looping, keys for the timeline, the Effect menu as a larger dock at the right, a curve editor, and something that pops up to explain what is happening.
+
+- **Effects**, grouped as Enter, Exit, Emphasis, Motion, Lines and Explain. Added: slide in and out (from a side), shake, bounce, spin, blink, spotlight (dims everything else), move (by a distance, kept), Callout (a speech bubble beside a Node) and Caption (a banner at the top or bottom of the view, a Cue with no Node or Edge). Dividers also take blink, spotlight, move and shake.
+- **Tokens**: a dot, square, diamond, arrow (turned along the line), star, or an emoji or short word; a size; a train of up to 12; their own color; either direction. Flow can run backwards too.
+- **Looping**: besides the whole Animation looping and Effects repeating until the end, a Pause can loop: stepping, the Step before it plays over and over until the next click.
+- **Curves**: eight named curves (smooth, even, speed up, slow down, overshoot, wind up, bounce, elastic) or a Bézier of one's own, edited by dragging two handles or with the arrow keys, with a preview.
+- **Callouts and Captions** can hold: they stay while playback waits at the end of their Step and fade as the next starts.
+- **The Animate dock** sits beside the drawing while the timeline is open, a card the drawing makes room for. Its Effects tab lists every Effect as a tile with a hint, dims those the selection can't take, and filters as you type (Enter adds). Its Cue tab holds every setting of the picked Cue, the curve among them; its Pause tab the loop.
+- **Keys**, with the focus in the timeline: Space or K plays, L and J step, comma and period nudge the playhead, Home and End, S stepping, R loop, A the dock, E the curve, P a Pause, C a Caption, Ctrl D duplicate, Delete, + and -, ? lists them.
+- Stored as before: each option only on the Effects that take it, and only when not its default. Diagram files take every option, with a message for each mistake; a Caption names no `target`. The embed plays all of it.

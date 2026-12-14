@@ -7,9 +7,10 @@ import { Pause, Play, StepForward } from 'lucide-vue-next'
 import { computed } from 'vue'
 import { getRecord } from '@/core/records'
 import { parseAnimation, resolve } from '@/features/diagram/model/animation'
-import { parseCanvas } from '@/features/diagram/model/canvas'
+import { DIVIDER_TYPE, parseCanvas } from '@/features/diagram/model/canvas'
 import { prefersReducedMotion, provideAnimationLook, usePlayer } from '@/features/diagram/composables/animation-player'
 import { edgeTypes, nodeTypes } from './flow-types'
+import AnimationCaptions from './AnimationCaptions.vue'
 
 // A Diagram drawn as a picture on another Record's page: fitted to its box, nothing to select, drag or edit.
 // One with an Animation shows as stored until Play; then it plays, and stays at the end.
@@ -20,10 +21,11 @@ const canvas = computed(() => parseCanvas(getRecord('diagram', props.id)?.canvas
 const schedule = computed(() => {
   const { nodes, edges, animation } = canvas.value
   const ids = { node: new Set(nodes.map((n) => n.id)), edge: new Set(edges.map((e) => e.id)) }
-  return resolve(parseAnimation(animation), (t) => ids[t.kind].has(t.id), { reduced: prefersReducedMotion() })
+  const dividers = new Set(nodes.filter((n) => n.type === DIVIDER_TYPE).map((n) => n.id))
+  return resolve(parseAnimation(animation, (id) => dividers.has(id)), (t) => ids[t.kind as 'node' | 'edge'].has(t.id), { reduced: prefersReducedMotion() })
 })
 const player = usePlayer(schedule)
-provideAnimationLook(player.frame)
+provideAnimationLook(player.frame, computed(() => schedule.value.styles))
 const animated = computed(() => schedule.value.timings.length > 0)
 const stepped = computed(() => schedule.value.pauses.length > 0)
 const button = 'flex size-6 items-center justify-center rounded-md hover:bg-accent [&>svg]:size-3.5'
@@ -50,6 +52,7 @@ const button = 'flex size-6 items-center justify-center rounded-md hover:bg-acce
       fit-view-on-init
       class="h-full"
     />
+    <AnimationCaptions />
     <!-- @click.stop: the picture around this opens the Diagram on a click; these buttons only play it. -->
     <div v-if="animated" role="toolbar" aria-label="Animation" class="absolute right-1 bottom-1 z-10 flex rounded-md border bg-popover shadow-sm" @click.stop>
       <button

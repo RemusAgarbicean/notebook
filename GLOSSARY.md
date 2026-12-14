@@ -164,16 +164,20 @@ _Avoid_: Link, arrow, connector
 A Diagram's Cues and Pauses, played to make a process unfold: in the editor's timeline, in a Presentation, in an embed and on an Attached Diagram. A Diagram without one is drawn as stored.
 _Avoid_: Timeline (the timeline is where it is edited), slideshow
 
+**Caption**:
+A Cue that shows a banner at the top or bottom of the view, saying what is happening; it animates no Node or Edge. A **Callout** is the same on one Node: a speech bubble beside it.
+_Avoid_: Subtitle, tooltip, annotation
+
 **Cue**:
-One Effect on one Node or Edge in an Animation: when it starts (after the Cue before it, with it, or at a time in its Step), a delay, a duration and the Effect's options.
+One Effect on one Node or Edge (or, a Caption, on the view) in an Animation: when it starts (after the Cue before it, with it, or at a time in its Step), a delay, a duration, its motion curve and the Effect's options.
 _Avoid_: Keyframe, track, transition
 
 **Effect**:
-What a Cue does: appear, disappear, change color, change size, pulse or glow on a Node; appear (draw on), disappear, change color, change thickness, flow or token on an Edge.
+What a Cue does, grouped in the Animate dock: Enter (appear: fade, grow, slide, or an Edge drawing on), Exit (disappear), Emphasis (change color, change size, pulse, glow, shake, bounce, spin, blink, spotlight), Motion (move), Lines (change thickness, flow, token) and Explain (Callout, Caption).
 _Avoid_: Animation type
 
 **Pause**:
-A stop in an Animation: stepping through, playback waits there for the next click. The stretch between two Pauses is a **Step**.
+A stop in an Animation: stepping through, playback waits there for the next click. The stretch between two Pauses is a **Step**; a Pause that loops plays its Step over and over while it waits.
 _Avoid_: Slide, break
 
 **Presentation**:

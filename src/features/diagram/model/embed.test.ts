@@ -60,11 +60,17 @@ test('the embed Schedule names colors as the theme shows them: fills by shade, l
   const props = (theme: 'light' | 'dark') => embedSchedule(resolve(animation), theme, isLine).segments.map((s) => [s.key, s.prop, 'to' in s ? s.to : undefined])
   expect(props('light')).toEqual([
     ['n:1', 'fill', '#bbf7d0'],
-    ['n:1', 'glow:#ef4444', undefined],
+    ['n:1', 'glow:2', undefined],
     ['e:1', 'color', '#3b82f6'],
-    ['e:1', 'token:4:#123456', undefined],
+    ['e:1', 'token:4', undefined],
     // A Divider changes its line color.
     ['n:9', 'color', '#ef4444'],
   ])
   expect(props('dark')[0][2]).toBe('#166534')
+  // Glows and tokens keep their colors, as CSS, with their Cue; a token's symbol comes as its path.
+  const styled = parseAnimation([...animation, { id: '6', target: { kind: 'edge', id: '1' }, effect: 'token', symbol: 'star', color: 'green' }])
+  const { styles, ink, paper } = embedSchedule(resolve(styled), 'dark', isLine)
+  expect(styles['2']).toEqual({ color: '#ef4444' })
+  expect(styles['6']).toMatchObject({ color: '#22c55e', symbol: 'star', d: expect.stringMatching(/^M.*Z$/) })
+  expect([ink, paper]).toEqual(['#fafafa', '#18181b'])
 })

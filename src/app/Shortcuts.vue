@@ -37,6 +37,17 @@ const DIAGRAM_ROWS: typeof ROWS = [
   { keys: ['Esc'], does: 'Deselect the Node in focus; leave full screen' },
 ]
 
+// The Animation timeline's own keys; its ? button lists them all.
+const ANIMATION_ROWS: typeof ROWS = [
+  { keys: ['Space', 'K'], does: 'Play or pause' },
+  { keys: ['L', 'J'], does: 'Next step; back a step' },
+  { keys: [',', '.'], does: 'Move the playhead a tenth of a second; with Shift, a second' },
+  { keys: ['A', 'E'], does: 'Add an Effect; edit the motion curve of the picked Cue' },
+  { keys: ['P', 'C'], does: 'Add a Pause; add a Caption' },
+  { keys: ['←', '→'], does: 'On a Cue: move it in time; with Alt, its end' },
+  { keys: ['?'], does: 'All the timeline keys' },
+]
+
 const find = <T extends HTMLElement>(selector: string) => document.querySelector<T>(selector)
 
 // Each shortcut presses the control a mouse would, so the two can't drift apart.
@@ -110,6 +121,15 @@ const kbd = 'rounded border bg-muted px-1.5 py-0.5 font-sans text-xs'
     <h3 class="pt-1 text-xs font-medium text-muted-foreground">In a Diagram</h3>
     <dl class="grid grid-cols-[auto_1fr] items-baseline gap-x-4 gap-y-2">
       <template v-for="r in DIAGRAM_ROWS" :key="r.does">
+        <dt data-testid="shortcut-keys" class="flex flex-wrap gap-1">
+          <kbd v-for="k in r.keys" :key="k" :class="kbd">{{ k }}</kbd>
+        </dt>
+        <dd>{{ r.does }}</dd>
+      </template>
+    </dl>
+    <h3 class="pt-1 text-xs font-medium text-muted-foreground">In a Diagram's Animation timeline</h3>
+    <dl class="grid grid-cols-[auto_1fr] items-baseline gap-x-4 gap-y-2">
+      <template v-for="r in ANIMATION_ROWS" :key="r.does">
         <dt data-testid="shortcut-keys" class="flex flex-wrap gap-1">
           <kbd v-for="k in r.keys" :key="k" :class="kbd">{{ k }}</kbd>
         </dt>

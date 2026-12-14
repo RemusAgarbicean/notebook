@@ -8,7 +8,28 @@ import { TEXT_WIDTH } from '@/features/diagram/components/DiagramText.vue'
 import { dividerEnds, lineOptions, placeDivider, withLine } from './divider'
 import { FILL_NAMES, isCustomColor, type CustomColor } from './fills'
 import { tidy, type Direction } from './layout'
-import { EASING_NAMES, EFFECT_NAMES, EFFECTS, parseAnimation, storedAnimation, VARIANTS, type EffectName } from './animation'
+import {
+  CALLOUT_PLACES,
+  CAPTION_PLACES,
+  DIVIDER_EFFECTS,
+  EASING_NAMES,
+  EFFECT_NAMES,
+  EFFECTS,
+  isEasing,
+  OPTION_KEYS,
+  OPTIONS,
+  parseAnimation,
+  SIDES,
+  storedAnimation,
+  SYMBOLS,
+  takes as hasOption,
+  VARIANTS,
+  VIEW,
+  type EffectName,
+  type OptionKey,
+  type Target,
+  type TargetKind,
+} from './animation'
 import { SHAPE_NAMES, shapeLayout, shapeOf, type ShapeName } from './shapes'
 
 // A Diagram file: a whole Diagram as JSON, written by hand or by an agent, imported as a new Diagram.
@@ -221,32 +242,49 @@ export function readDiagramFile(text: string, find: FindRecord): ImportedDiagram
   dividers.forEach((d, i) => d.id && (ids.get(d.id)!.internal = String(placedCount + i + 1)))
 
   // --- The Animation: Cues name what they animate by its id in the file.
+  const OPTION_HINTS: Record<OptionKey, string> = {
+    variant: '',
+    color: '',
+    place: '',
+    from: `should be one of ${list(SIDES)}`,
+    scale: 'should be a number above 0, 1 being its own size',
+    width: `should be one of ${list(Object.keys(EDGE_WIDTHS))}`,
+    repeat: 'should be "end" or a whole number of times, 1 or more',
+    turns: 'should be a number of turns, from -20 to 20',
+    dx: 'should be a number of pixels',
+    dy: 'should be a number of pixels',
+    dim: 'should be a number from 0 (the rest hidden) to 1 (not dimmed)',
+    symbol: `should be one of ${list(SYMBOLS)}`,
+    text: 'should be text',
+    count: 'should be a whole number from 1 to 12',
+    reverse: 'should be true or false',
+    hold: 'should be true or false',
+  }
   const cues: object[] = []
   array('animation', top.animation).forEach((value, i) => {
     const at = `animation[${i}]`
     const id = String(i + 1)
     if (isObj(value) && 'pause' in value) {
-      if (fields(at, value, ['pause']) && value.pause !== true) fail(`${at}.pause`, 'should be true')
-      return void cues.push({ id, pause: true })
+      const p = fields(at, value, ['pause', 'loop'])
+      if (p && p.pause !== true) fail(`${at}.pause`, 'should be true')
+      if (p && p.loop !== undefined && typeof p.loop !== 'boolean') fail(`${at}.loop`, 'should be true or false')
+      return void cues.push({ id, pause: true, ...(p?.loop === true && { loop: true }) })
     }
-    const c = fields(at, value, ['target', 'effect', 'start', 'delay', 'duration', 'easing', 'variant', 'color', 'scale', 'width', 'repeat'])
+    const c = fields(at, value, ['target', 'effect', 'start', 'delay', 'duration', 'easing', ...OPTION_KEYS])
     if (!c) return
-    const name = str(`${at}.target`, c.target, { required: true })
+    const effect = c.effect === undefined ? void fail(`${at}.effect`, 'is required') : oneOf<EffectName>(`${at}.effect`, c.effect, EFFECT_NAMES)
+    // A Caption is of the view: it names no target. Every other Effect names what it animates.
+    const caption = effect === 'caption'
+    if (caption && c.target !== undefined) fail(`${at}.target`, 'is not for a Caption, which shows over the whole view')
+    const name = caption ? undefined : str(`${at}.target`, c.target, { required: !!effect })
     const target = name === undefined ? undefined : ids.get(name)
     if (name !== undefined && !target) fail(`${at}.target`, `"${name}" isn't the id of a Node, Frame, Text, Divider or Edge`)
-    const effect = c.effect === undefined ? void fail(`${at}.effect`, 'is required') : oneOf<EffectName>(`${at}.effect`, c.effect, EFFECT_NAMES)
-    const kind = target?.kind === 'Edge' ? 'edge' : 'node'
+    const kind: TargetKind = caption ? 'view' : target?.kind === 'Edge' ? 'edge' : 'node'
+    const divider = target?.kind === 'Divider'
     if (effect && target) {
-      const fits = (EFFECTS[effect].kinds as readonly string[]).includes(kind) && (target.kind !== 'Divider' || ['appear', 'disappear', 'color'].includes(effect))
-      if (!fits) fail(`${at}.effect`, `"${effect}" doesn't apply to ${a(target.kind)}; it can take ${list(EFFECT_NAMES.filter((e) => (EFFECTS[e].kinds as readonly string[]).includes(kind) && (target.kind !== 'Divider' || ['appear', 'disappear', 'color'].includes(e))))}`)
+      const fit = (e: EffectName) => (EFFECTS[e].kinds as readonly string[]).includes(kind) && (!divider || DIVIDER_EFFECTS.includes(e))
+      if (!fit(effect)) fail(`${at}.effect`, `"${effect}" doesn't apply to ${a(target.kind)}; it can take ${list(EFFECT_NAMES.filter(fit))}`)
     }
-    // Each option belongs to some Effects only.
-    const only = (key: string, effects: EffectName[]) => c[key] !== undefined && effect && !effects.includes(effect) && void fail(`${at}.${key}`, `is for ${list(effects)} only`)
-    only('variant', ['appear', 'disappear'])
-    only('color', ['color', 'glow', 'token'])
-    only('scale', ['size'])
-    only('width', ['thickness'])
-    only('repeat', ['pulse', 'flow', 'token'])
     let start: unknown = 'after'
     if (typeof c.start === 'number' && Number.isFinite(c.start) && c.start >= 0) start = { at: c.start }
     else if (c.start === 'with' || c.start === 'after') start = c.start
@@ -254,14 +292,24 @@ export function readDiagramFile(text: string, find: FindRecord): ImportedDiagram
     const delay = num(`${at}.delay`, c.delay)
     if (delay !== undefined && delay < 0) fail(`${at}.delay`, "can't be less than 0")
     const duration = num(`${at}.duration`, c.duration, { positive: true })
-    oneOf(`${at}.easing`, c.easing, EASING_NAMES)
-    if (c.variant !== undefined && effect && target) oneOf(`${at}.variant`, c.variant, VARIANTS[kind])
-    if (c.color !== undefined && effect && target)
-      effect === 'color' && kind === 'node' && target.kind !== 'Divider' ? color(`${at}.color`, c.color, FILL_NAMES) : color(`${at}.color`, c.color, Object.keys(EDGE_COLORS))
-    const scale = num(`${at}.scale`, c.scale, { positive: true })
-    oneOf(`${at}.width`, c.width, Object.keys(EDGE_WIDTHS))
-    if (c.repeat !== undefined && c.repeat !== 'end' && !(Number.isInteger(c.repeat) && (c.repeat as number) >= 1)) fail(`${at}.repeat`, 'should be "end" or a whole number of times, 1 or more')
-    if (name && target && effect) cues.push({ id, target: { kind, id: name }, effect, start, delay, duration, easing: c.easing, variant: c.variant, color: c.color, scale, width: c.width, repeat: c.repeat })
+    if (c.easing !== undefined && !isEasing(c.easing))
+      fail(`${at}.easing`, `should be one of ${list(EASING_NAMES)}, or a curve of your own as [x1, y1, x2, y2] with both x from 0 to 1`)
+    // Each option belongs to some Effects only, and takes values of its own.
+    const options: Record<string, unknown> = {}
+    for (const key of OPTION_KEYS) {
+      if (c[key] === undefined || !effect) continue
+      if (!hasOption(effect, key)) {
+        fail(`${at}.${key}`, `is for ${list(OPTIONS[key].effects as EffectName[])} only`)
+        continue
+      }
+      if (key === 'color') {
+        effect === 'color' && kind === 'node' && !divider ? color(`${at}.color`, c.color, FILL_NAMES) : color(`${at}.color`, c.color, Object.keys(EDGE_COLORS))
+      } else if (key === 'variant' && target) oneOf(`${at}.variant`, c.variant, VARIANTS[kind])
+      else if (key === 'place') oneOf(`${at}.place`, c.place, caption ? CAPTION_PLACES : CALLOUT_PLACES)
+      else if (OPTIONS[key].read(c[key], { kind, divider }) === undefined) fail(`${at}.${key}`, OPTION_HINTS[key])
+      options[key] = c[key]
+    }
+    if (effect && (caption || (name && target))) cues.push({ id, target: caption ? VIEW : { kind, id: name }, effect, start, delay, duration, easing: c.easing, ...options })
   })
 
   // --- Where everything goes: as the file says, or laid out as Tidy would.
@@ -326,7 +374,12 @@ export function readDiagramFile(text: string, find: FindRecord): ImportedDiagram
       viewport: { x, y, zoom },
       snap: top.snap === true,
       // Each Cue's target by its canvas id now: a Cue was read only when its target was found.
-      animation: storedAnimation(parseAnimation(cues.map((c) => ('target' in c ? { ...c, target: { ...(c.target as object), id: internal((c.target as { id: string }).id) } } : c)))),
+      animation: storedAnimation(
+        parseAnimation(
+          cues.map((c) => ('target' in c && (c.target as Target).kind !== 'view' ? { ...c, target: { ...(c.target as object), id: internal((c.target as Target).id) } } : c)),
+          (id) => Number(id) > placedCount,
+        ),
+      ),
     }),
     counts: { nodes: nodes.length, frames: frames.length, texts: texts.length, dividers: dividers.length, edges: edges.length, cues: cues.filter((c) => 'target' in c).length },
     unlinked,
@@ -378,7 +431,7 @@ export function writeDiagramFile(title: string, notes: string, canvas: Canvas, t
     taken.add(id)
     return id
   }
-  const animation = parseAnimation(canvas.animation)
+  const animation = parseAnimation(canvas.animation, (id) => canvas.nodes.some((n) => n.id === id && n.type === DIVIDER_TYPE))
   const animated = new Set(animation.flatMap((i) => ('target' in i ? [`${i.target.kind} ${i.target.id}`] : [])))
   const fileId = new Map<string, string>()
   const at = (n: { position: { x: number; y: number } }) => ({ x: n.position.x, y: n.position.y })
@@ -437,11 +490,11 @@ export function writeDiagramFile(title: string, notes: string, canvas: Canvas, t
     }
   })
   const cues = animation.flatMap((item): Record<string, unknown>[] => {
-    if (!('target' in item)) return [{ pause: true }]
-    const target = fileId.get(`${item.target.kind} ${item.target.id}`)
-    if (!target) return []
+    if (!('target' in item)) return [{ pause: true, ...(item.loop && { loop: true }) }]
+    const target = item.target.kind === 'view' ? undefined : fileId.get(`${item.target.kind} ${item.target.id}`)
+    if (!target && item.target.kind !== 'view') return []
     const { id: _, target: __, start, ...rest } = (storedAnimation([item]) as Record<string, unknown>[])[0]
-    return [{ target, ...rest, ...(start !== undefined && { start: typeof start === 'object' ? (start as { at: number }).at : start }) }]
+    return [{ ...(target && { target }), ...rest, ...(start !== undefined && { start: typeof start === 'object' ? (start as { at: number }).at : start }) }]
   })
   const lr = canvas.nodes.some((n) => n.sourcePosition === Position.Right)
   return {
