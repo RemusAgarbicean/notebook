@@ -7,6 +7,8 @@ import { renderMarkdown } from '@/features/editor/markdown'
 import { useLabelEdit } from '@/features/diagram/composables/label-edit'
 import type { NodeData } from '@/features/diagram/model/canvas'
 import { fillVars } from '@/features/diagram/model/fills'
+import { boxLook } from '@/features/diagram/model/animation-look'
+import { useAnimationLook } from '@/features/diagram/composables/animation-player'
 import ResizeHandles from './ResizeHandles.vue'
 
 // A Text: a note on the canvas, written in Markdown and shown formatted. It has no handles, so nothing connects to it.
@@ -16,6 +18,9 @@ const props = defineProps<{ id: string; data: NodeData; selected?: boolean }>()
 
 const input = useTemplateRef('input')
 const root = useTemplateRef('root')
+// While an Animation plays: shown or not, size, glow and fill.
+const animated = useAnimationLook(() => `n:${props.id}`)
+const motion = computed(() => boxLook(animated.value, props.data.fill, 'transparent'))
 const { editing, edit, commit, end } = useLabelEdit(props.id, input, root)
 
 const size = computed(() => ({ width: `${props.data.width ?? TEXT_WIDTH}px`, minHeight: props.data.height ? `${props.data.height}px` : undefined }))
@@ -48,7 +53,7 @@ const PLACEHOLDER = '<p class="placeholder">Double-click to write</p>'
 </script>
 
 <template>
-  <div ref="root" data-testid="diagram-text" class="diagram-text" :class="{ filled: data.fill, editing }" :style="[fillVars(data.fill), size]">
+  <div ref="root" data-testid="diagram-text" class="diagram-text" :class="{ filled: data.fill || motion.filled, editing }" :style="[fillVars(data.fill), size, motion.style]">
     <template v-if="editing">
       <FormatBar :only="ONLY" class="nodrag nopan" @run="run" />
       <!-- nodrag/nopan/nowheel: typing, selecting and scrolling the text must not move the Text or the canvas. -->

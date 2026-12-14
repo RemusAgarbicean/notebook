@@ -8,6 +8,8 @@ import { getRecord } from '@/core/records'
 import { borderClass, borderPx } from '@/features/diagram/model/borders'
 import type { NodeData } from '@/features/diagram/model/canvas'
 import { fillVars } from '@/features/diagram/model/fills'
+import { boxLook } from '@/features/diagram/model/animation-look'
+import { useAnimationLook } from '@/features/diagram/composables/animation-player'
 import { useLabelEdit } from '@/features/diagram/composables/label-edit'
 import { linkOf } from '@/features/diagram/model/links'
 import ResizeHandles from './ResizeHandles.vue'
@@ -57,6 +59,9 @@ const drawing = computed(() => {
 })
 
 const link = computed(() => linkOf(props.data))
+// While an Animation plays: shown or not, size, glow and fill.
+const animated = useAnimationLook(() => `n:${props.id}`)
+const motion = computed(() => boxLook(animated.value, props.data.fill, 'var(--dg-node)'))
 // A linked Node shows its Record's title as it is now; the saved label is only the fallback.
 const label = computed(() => (link.value && getRecord(link.value.type, link.value.id)?.title) || props.data.label)
 
@@ -71,7 +76,7 @@ const open = () => (link.value ? openRecord(link.value.type, link.value.id) : ed
     data-edit
     class="diagram-node"
     :class="[name, borderClass(data.border), { linked: link, shaped: fit, open: drawing && !drawing.fill.length }]"
-    :style="[fillVars(data.fill), size, fitStyle, { '--node-line-width': `${line}px` }]"
+    :style="[fillVars(data.fill), size, fitStyle, { '--node-line-width': `${line}px` }, motion.style]"
     @dblclick="open"
   >
     <svg v-if="drawing" class="shape-outline" :width="box.width.value" :height="box.height.value" :style="{ top: `-${line}px`, left: `-${line}px` }" aria-hidden="true">

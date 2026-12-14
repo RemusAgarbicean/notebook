@@ -6,7 +6,7 @@ import '@vue-flow/minimap/dist/style.css'
 import '../diagram.css'
 import { Background } from '@vue-flow/background'
 import { Controls } from '@vue-flow/controls'
-import { Position, useVueFlow, VueFlow, type Edge, type EdgeComponent, type GraphNode, type Node, type NodeComponent } from '@vue-flow/core'
+import { Position, useVueFlow, VueFlow, type Edge, type GraphNode, type Node } from '@vue-flow/core'
 import { MiniMap } from '@vue-flow/minimap'
 import { useDebounceFn, useEventListener } from '@vueuse/core'
 import {
@@ -20,8 +20,8 @@ import {
   AlignVerticalDistributeCenter,
   Grid3x3,
 } from 'lucide-vue-next'
-import { ArrowDown, ArrowRight, ClipboardCopy, CodeXml, Frame, ImageDown, Maximize2, Minimize2, Moon, Redo2, SeparatorHorizontal, SquareDashedMousePointer, SquareMenu, SquarePlus, Sun, Trash2, Type, Undo2, Unlink } from 'lucide-vue-next'
-import { effect, markRaw, nextTick, onBeforeUnmount, ref, shallowRef, useTemplateRef } from 'vue'
+import { ArrowDown, ArrowRight, Clapperboard, ClipboardCopy, CodeXml, Frame, ImageDown, Maximize2, Minimize2, Moon, Presentation, Redo2, SeparatorHorizontal, SquareDashedMousePointer, SquareMenu, SquarePlus, Sun, Trash2, Type, Undo2, Unlink } from 'lucide-vue-next'
+import { computed, effect, nextTick, onBeforeUnmount, ref, shallowRef, useTemplateRef } from 'vue'
 import { focusable, vDialog } from '@/components/ui/dialog'
 import { vTooltips } from '@/components/ui/tooltip'
 import { db, markDirty } from '@/core/notebook'
@@ -49,16 +49,14 @@ import {
   serialiseCanvas,
   type NodeData,
 } from '@/features/diagram/model/canvas'
-import DiagramEdge from './DiagramEdge.vue'
+import { edgeTypes, nodeTypes } from './flow-types'
 import { embedHtml } from '@/features/diagram/model/embed'
 import { useDiagramExport, type ExportTheme } from '@/features/diagram/composables/useDiagramExport'
 import { useNotice } from '@/features/diagram/composables/useNotice'
 import EdgeDialog, { type EdgeDraft } from './EdgeDialog.vue'
 import EmbedDialog from './EmbedDialog.vue'
-import DiagramFrame, { FRAME_SIZE } from './DiagramFrame.vue'
-import DiagramNode from './DiagramNode.vue'
-import DiagramText, { TEXT_WIDTH } from './DiagramText.vue'
-import DiagramDivider from './DiagramDivider.vue'
+import { FRAME_SIZE } from './DiagramFrame.vue'
+import { TEXT_WIDTH } from './DiagramText.vue'
 import LinePicker from './LinePicker.vue'
 import { DIVIDER_LENGTH, lineOptions, placeDivider, withLine, type LineOptions } from '@/features/diagram/model/divider'
 import BorderPicker from './BorderPicker.vue'
@@ -72,19 +70,14 @@ import ShapePicker from './ShapePicker.vue'
 import { shapeOf, type ShapeName } from '@/features/diagram/model/shapes'
 import { tidy, type Direction } from '@/features/diagram/model/layout'
 import { record, redo, startHistory, undo } from '@/features/diagram/model/undo'
+import { parseAnimation, prune, resolve, storedAnimation, type Animation, type Target } from '@/features/diagram/model/animation'
+import { prefersReducedMotion, provideAnimationLook, usePlayer } from '@/features/diagram/composables/animation-player'
+import AnimationTimeline, { type TargetType } from './AnimationTimeline.vue'
+import DiagramPresentation from './DiagramPresentation.vue'
 
 // The Record page is keyed by Record, so this mounts once per opened Diagram.
 const props = defineProps<{ id: number; record: Rec }>()
 
-// The cast: the Node component declares only the props it uses.
-const nodeTypes = {
-  [NODE_TYPE]: markRaw(DiagramNode) as unknown as NodeComponent,
-  [FRAME_TYPE]: markRaw(DiagramFrame) as unknown as NodeComponent,
-  [TEXT_TYPE]: markRaw(DiagramText) as unknown as NodeComponent,
-  [DIVIDER_TYPE]: markRaw(DiagramDivider) as unknown as NodeComponent,
-}
-// Every Edge is drawn by ours; `default` is the type of an Edge that names none, so nothing is stored.
-const edgeTypes = { default: markRaw(DiagramEdge) as unknown as EdgeComponent }
 const flowId = `diagram-${props.id}`
 const {
   nodes,
@@ -132,7 +125,51 @@ const ready = ref(false)
 // Each save refreshes the title snapshot of the linked Nodes.
 const snapshot = () => {
   const canvas = toObject()
-  return serialiseCanvas({ ...canvas, nodes: withLiveTitles(canvas.nodes), snap: snap.value })
+  return serialiseCanvas({ ...canvas, nodes: withLiveTitles(canvas.nodes), snap: snap.value, animation: kept() })
+}
+
+// --- The Animation: kept with the canvas, an undo step like any other change. Cues of what was deleted go with it.
+
+const animation = shallowRef<Animation>([])
+const exists = (t: Target) => (t.kind === 'node' ? !!findNode(t.id) : !!findEdge(t.id))
+const kept = () => storedAnimation(prune(animation.value, exists))
+const schedule = computed(() => resolve(animation.value, exists, { reduced: prefersReducedMotion() }))
+const player = usePlayer(schedule)
+provideAnimationLook(player.frame)
+const showTimeline = ref(false)
+const presenting = shallowRef<{ nodes: Node[]; edges: Edge[]; animation: Animation } | null>(null)
+function toggleTimeline() {
+  showTimeline.value = !showTimeline.value
+  if (!showTimeline.value) player.stop()
+}
+function present() {
+  player.stop()
+  const { nodes, edges } = parseCanvas(content())
+  presenting.value = { nodes, edges, animation: animation.value }
+}
+// What the timeline calls a Node or an Edge, and what kind of thing it is.
+const plain = (text: unknown) => String(text ?? '').replace(/\s+/g, ' ').trim()
+function targetName(t: Target): string {
+  if (t.kind === 'edge') {
+    const e = findEdge(t.id)
+    const end = (id?: string) => plain(findNode(id ?? '')?.data.label) || '…'
+    return e ? `${end(e.source)} → ${end(e.target)}${e.label ? ` (${plain(e.label)})` : ''}` : 'Edge'
+  }
+  const n = findNode(t.id)
+  const what = { [FRAME_TYPE]: 'Frame', [TEXT_TYPE]: 'Text', [DIVIDER_TYPE]: 'Divider' }[n?.type ?? ''] ?? ''
+  const label = n?.type === DIVIDER_TYPE ? '' : plain(linkOf(n?.data) ? getRecord(linkOf(n!.data)!.type, linkOf(n!.data)!.id)?.title : n?.data.label)
+  return [what, label.length > 40 ? `${label.slice(0, 40)}…` : label].filter(Boolean).join(' ') || 'Node'
+}
+const targetType = (t: Target): TargetType =>
+  t.kind === 'edge' ? 'edge' : ({ [FRAME_TYPE]: 'frame', [TEXT_TYPE]: 'text', [DIVIDER_TYPE]: 'divider' } as Record<string, TargetType>)[findNode(t.id)?.type ?? ''] ?? 'node'
+const selectedTargets = computed((): Target[] => [
+  ...getSelectedNodes.value.map((n) => ({ kind: 'node' as const, id: n.id })),
+  ...getSelectedEdges.value.map((e) => ({ kind: 'edge' as const, id: e.id })),
+])
+function selectTarget(t: Target) {
+  removeSelectedElements()
+  if (t.kind === 'node' && findNode(t.id)) addSelectedNodes([findNode(t.id)!])
+  else if (t.kind === 'edge' && findEdge(t.id)) addSelectedEdges([findEdge(t.id)!])
 }
 // Snap to grid: a choice per Diagram, saved in its canvas. Not an undo step.
 const snap = ref(false)
@@ -155,6 +192,7 @@ onPaneReady(() => {
   setEdges(saved.edges)
   setViewport(saved.viewport)
   snap.value = !!saved.snap
+  animation.value = parseAnimation(saved.animation)
   last = seen = snapshot()
   history.value = startHistory((shown = content()))
   gestures.value = 0
@@ -165,6 +203,7 @@ onPaneReady(() => {
 const saveSoon = useDebounceFn(save, 300)
 let seen = '' // the snapshot as `sync` last saw it
 let shown = '' // the content as `sync` last saw it
+let drawn = '' // the same without the Animation
 // A tab closed or hidden within the pause: the canvas goes into the database now, in time for the Notebook's own save.
 useEventListener(window, ['pagehide', 'beforeunload'], save)
 useEventListener(document, 'visibilitychange', () => document.visibilityState === 'hidden' && save())
@@ -177,7 +216,7 @@ onBeforeUnmount(() => {
 
 // --- Undo and redo: snapshots of the Nodes and Edges, kept while this Diagram is open. Panning and zooming are not steps.
 
-const content = () => serialiseCanvas({ ...toObject(), viewport: {} })
+const content = () => serialiseCanvas({ ...toObject(), viewport: {}, animation: kept() })
 const history = shallowRef(startHistory(''))
 // The canvas as an undo or redo just set it is not a change of its own.
 let travelling = false
@@ -189,14 +228,21 @@ const dragging = ref(false)
 function sync() {
   if (!ready.value || dragging.value) return
   const canvas = toObject()
-  const now = serialiseCanvas({ ...canvas, nodes: withLiveTitles(canvas.nodes), snap: snap.value })
+  // A Cue whose Node or Edge was deleted goes in the same step.
+  const pruned = prune(animation.value, exists)
+  if (pruned !== animation.value) animation.value = pruned
+  const now = serialiseCanvas({ ...canvas, nodes: withLiveTitles(canvas.nodes), snap: snap.value, animation: kept() })
   if (now !== seen) {
     seen = now
     // Not saved from this moment, not only once the pause is over: closing the tab then still asks.
     if (now !== last && db.value === loadedFrom) markDirty()
     saveSoon()
   }
-  const state = serialiseCanvas({ ...canvas, viewport: {} })
+  // A change to the drawing itself ends playback: what is edited is the Diagram as stored.
+  const drawing = serialiseCanvas({ ...canvas, viewport: {} })
+  if (drawing !== drawn && player.active.value) player.stop()
+  drawn = drawing
+  const state = serialiseCanvas({ ...canvas, viewport: {}, animation: kept() })
   if (gestures.value || state === shown) return
   shown = state
   history.value = travelling ? { ...history.value, present: state } : record(history.value, state)
@@ -251,9 +297,10 @@ function travel(step: typeof undo) {
   if (to === history.value) return
   history.value = to
   travelling = true
-  const { nodes, edges } = parseCanvas(to.present)
+  const { nodes, edges, animation: cues } = parseCanvas(to.present)
   setNodes(nodes)
   setEdges(edges)
+  animation.value = parseAnimation(cues)
   keepFocus()
 }
 
@@ -686,7 +733,11 @@ function runTidy(direction: Direction) {
 
 const root = useTemplateRef('root')
 const { notice, say } = useNotice()
-const { exporting, exportTheme, exportPng, copyPng, renderSvg } = useDiagramExport(root, { viewport, setViewport, findNode }, () => props.record.title, say)
+const pictures = useDiagramExport(root, { viewport, setViewport, findNode }, () => props.record.title, say)
+const { exporting, exportTheme } = pictures
+// A picture is of the Diagram as stored, never of a moment of its Animation.
+const still = <A extends unknown[], R>(take: (...a: A) => R) => (...a: A) => (player.stop(), take(...a))
+const [exportPng, copyPng, renderSvg] = [still(pictures.exportPng), still(pictures.copyPng), still(pictures.renderSvg)]
 const appTheme = (): ExportTheme => (document.documentElement.classList.contains('dark') ? 'dark' : 'light')
 // The colors Copy PNG and Export PNG draw in: the app's when the Diagram opens, switched with the button beside them.
 const pngTheme = ref<ExportTheme>(appTheme())
@@ -846,6 +897,19 @@ const tool =
         >
           <CodeXml />
         </button>
+        <button
+          type="button"
+          :class="tool"
+          aria-label="Animation"
+          title="Animation: the timeline, to animate Nodes and Edges and play them"
+          :aria-pressed="showTimeline"
+          @click="toggleTimeline"
+        >
+          <Clapperboard />
+        </button>
+        <button type="button" :class="tool" aria-label="Present" title="Present: full screen and read-only, stepping through the Animation" @click="present">
+          <Presentation />
+        </button>
         <button type="button" :class="tool" aria-label="Full screen" :title="fullScreen ? 'Leave full screen (Esc)' : 'Full screen'" :aria-pressed="fullScreen" @click="fullScreen = !fullScreen">
           <component :is="fullScreen ? Minimize2 : Maximize2" />
         </button>
@@ -863,6 +927,7 @@ const tool =
       :pan-on-drag="boxSelect ? [1] : true"
       :zoom-on-double-click="false"
       :snap-to-grid="snap && dragging"
+      :nodes-draggable="!player.playing.value"
       :snap-grid="[GRID, GRID]"
       tabindex="-1"
       class="flex-1 outline-none"
@@ -954,6 +1019,19 @@ const tool =
         {{ menu.ids.length > 1 ? `Delete ${menu.ids.length}` : 'Delete' }}
       </button>
     </div>
+
+    <AnimationTimeline
+      v-if="showTimeline"
+      :animation="animation"
+      :schedule="schedule"
+      :player="player"
+      :selection="selectedTargets"
+      :name="targetName"
+      :type="targetType"
+      @update="animation = $event"
+      @select="selectTarget"
+    />
+    <DiagramPresentation v-if="presenting" :title="props.record.title" :canvas="presenting" @close="presenting = null" />
 
     <EdgeDialog v-if="labelling" :edge="labelling" @save="saveLabel" @delete="deleteEdge" @cancel="closeEdgeDialog" />
     <EmbedDialog

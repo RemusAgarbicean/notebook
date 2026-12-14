@@ -27,8 +27,8 @@ export type NodeData = {
 /** The grid the canvas shows, and snaps to when asked. */
 export const GRID = 16
 
-/** The JSON kept in `diagram.canvas`. */
-export type Canvas = { nodes: Node<NodeData>[]; edges: Edge[]; viewport: ViewportTransform; snap?: boolean }
+/** The JSON kept in `diagram.canvas`. `animation` is the Animation as stored (see animation.ts), there only when it has Cues. */
+export type Canvas = { nodes: Node<NodeData>[]; edges: Edge[]; viewport: ViewportTransform; snap?: boolean; animation?: object[] }
 
 /** The node type of a Node; the name is stored in every saved Node. */
 export const NODE_TYPE = 'node'
@@ -139,7 +139,7 @@ const EDGE_ATTRS = { tabindex: 0 }
 export const greyEdge = <E extends object>(edge: E) => ({ ...edge, style: EDGE_STYLE, domAttributes: EDGE_ATTRS })
 
 /** Vue Flow's `toObject()` result as the text to store. */
-export function serialiseCanvas({ nodes, edges, viewport, snap }: { nodes: object[]; edges: object[]; viewport: object; snap?: boolean }): string {
+export function serialiseCanvas({ nodes, edges, viewport, snap, animation }: { nodes: object[]; edges: object[]; viewport: object; snap?: boolean; animation?: object[] }): string {
   // Dropped: what Vue Flow works out again while drawing, and what `greyEdge` adds for the keyboard. Saving it would rewrite a Diagram just for being opened.
   return JSON.stringify({
     nodes: (nodes as Record<string, unknown>[]).map(({ initialized: _, ...node }: Record<string, unknown>) => node),
@@ -147,6 +147,8 @@ export function serialiseCanvas({ nodes, edges, viewport, snap }: { nodes: objec
     viewport,
     // Snap to grid is a choice per Diagram; only "on" is written.
     ...(snap === true && { snap }),
+    // Only a Diagram that has an Animation stores one, so the others are written as before.
+    ...(animation?.length && { animation }),
   })
 }
 
@@ -164,6 +166,7 @@ export function parseCanvas(json: string | null | undefined): Canvas {
     edges: Array.isArray(saved.edges) ? saved.edges.map(greyEdge) : [],
     viewport: { x: Number(x) || 0, y: Number(y) || 0, zoom: Number(zoom) || 1 },
     ...(saved.snap === true && { snap: true }),
+    ...(Array.isArray(saved.animation) && saved.animation.length && { animation: saved.animation }),
   }
 }
 
