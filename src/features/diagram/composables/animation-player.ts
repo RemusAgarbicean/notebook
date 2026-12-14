@@ -99,8 +99,12 @@ export function usePlayer(schedule: Readonly<Ref<Schedule>>) {
     draw()
     run()
   }
-  /** Plays on to the next Pause (or the end), whatever the mode; at the end, stays there. */
+  /**
+   * Plays on to the next Pause (or the end), whatever the mode; at the end, stays there.
+   * While a Step still plays, it finishes it at once instead, as a click does in a slide show.
+   */
   function next() {
+    if (playing.value) return seek(Math.min(stopAt, total.value))
     if (time.value >= total.value - 1e-6) return
     active.value = true
     stopAt = schedule.value.pauses.find((p) => p > time.value + 1e-6) ?? total.value

@@ -136,6 +136,8 @@ function tick(now) {
   requestAnimationFrame(tick)
 }
 function play(stepping) {
+  // Stepping on while a Step plays finishes it at once.
+  if (stepping && playing) return void ((t = Math.min(stopAt, S.total)), (idle = 0), (playing = false))
   if (t >= S.total - 1e-6) (t = 0), (idle = 0)
   stopAt = stepping ? (S.pauses.find((p) => p > t + 1e-6) ?? S.total) : S.total
   playing = true

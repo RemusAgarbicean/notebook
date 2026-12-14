@@ -211,3 +211,29 @@ test('Export Diagram file downloads the Diagram, its Animation included, as a fi
     URL.createObjectURL = realUrl
   }
 })
+
+test('in a Presentation, going on while a Step still plays finishes that Step at once', async () => {
+  await open()
+  await selectNode('1')
+  await addEffect('appear')
+  await app.get('[data-testid="cue-duration"]').setValue('30')
+  await button('Add Pause').trigger('click')
+  await selectNode('2')
+  await addEffect('appear')
+  await button('Present').trigger('click')
+  await flushPromises()
+  const presentation = document.querySelector<HTMLElement>('[data-testid="diagram-presentation"]')!
+  const press = () => presentation.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }))
+  const shown = (label: string) => [...presentation.querySelectorAll<HTMLElement>('[data-testid="diagram-node"]')].find((n) => n.textContent?.trim() === label)!.style.opacity
+
+  press()
+  await flushPromises()
+  press()
+  // A 30-second Step, over at the second press.
+  await expect.poll(() => shown('Request')).toBe('')
+  expect(shown('Approve')).toBe('0')
+  press()
+  await expect.poll(() => shown('Approve'), { timeout: 3000 }).toBe('')
+  presentation.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+  await flushPromises()
+})

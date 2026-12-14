@@ -784,7 +784,7 @@ const tool =
 </script>
 
 <template>
-  <!-- Full screen covers the page column; left-56 is the sidebar's width. -->
+  <!-- Full screen covers the page column; left-56 is the sidebar's width. With the timeline open the box grows by its height, so the drawing keeps its room. -->
   <section
     ref="root"
     v-tooltips
@@ -793,7 +793,7 @@ const tool =
     class="diagram-canvas flex flex-col bg-background"
     @contextmenu.capture="onContextMenu"
     @keydown="onAreaKey"
-    :class="[fullScreen ? 'fixed inset-y-0 right-0 left-56 z-10' : 'h-[32rem] rounded-md border', { exporting, 'export-light': exporting && exportTheme === 'light', 'export-dark': exporting && exportTheme === 'dark' }]"
+    :class="[fullScreen ? 'fixed inset-y-0 right-0 left-56 z-10' : showTimeline ? 'h-[46rem] rounded-md border' : 'h-[32rem] rounded-md border', { exporting, 'export-light': exporting && exportTheme === 'light', 'export-dark': exporting && exportTheme === 'dark' }]"
   >
     <!-- Groups of icon buttons; each names itself to a screen reader and in its tooltip, with its shortcut. -->
     <div data-testid="diagram-toolbar" role="toolbar" aria-label="Diagram" class="relative flex flex-wrap items-center gap-x-3 gap-y-1 border-b px-2 py-1">
