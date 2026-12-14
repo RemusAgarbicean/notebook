@@ -51,6 +51,7 @@ import {
 } from '@/features/diagram/model/canvas'
 import { edgeTypes, nodeTypes } from './flow-types'
 import { embedHtml } from '@/features/diagram/model/embed'
+import { embedSchedule, type EmbedPlayback } from '@/features/diagram/model/embed-animation'
 import { useDiagramExport, type ExportTheme } from '@/features/diagram/composables/useDiagramExport'
 import { useNotice } from '@/features/diagram/composables/useNotice'
 import EdgeDialog, { type EdgeDraft } from './EdgeDialog.vue'
@@ -743,10 +744,25 @@ const appTheme = (): ExportTheme => (document.documentElement.classList.contains
 const pngTheme = ref<ExportTheme>(appTheme())
 
 // The page the Embed dialog's iframe carries, and its theme, while the dialog is open. It opens in the app's theme.
-const embed = shallowRef<{ page: string; theme: ExportTheme } | null>(null)
+// The picture is drawn once per theme; how the Animation plays only changes the script around it.
+const embed = shallowRef<{ svg: string; theme: ExportTheme } | null>(null)
+const embedPlayback = ref<EmbedPlayback>({ autoplay: true, loop: false })
 async function openEmbed(theme: ExportTheme = appTheme()) {
-  embed.value = { page: embedHtml(props.record.title, await renderSvg(theme), theme), theme }
+  embed.value = { svg: await renderSvg(theme), theme }
 }
+const embedPage = computed(() => {
+  if (!embed.value) return ''
+  const { svg, theme } = embed.value
+  const isLine = (key: string) => key.startsWith('n:') && findNode(key.slice(2))?.type === DIVIDER_TYPE
+  const animated = schedule.value.timings.length
+    ? {
+        schedule: embedSchedule(schedule.value, theme, isLine),
+        reduced: embedSchedule(resolve(animation.value, exists, { reduced: true }), theme, isLine),
+        ...embedPlayback.value,
+      }
+    : undefined
+  return embedHtml(props.record.title, svg, theme, animated)
+})
 // A refused clipboard leaves the dialog open, so the code can still be selected and copied by hand.
 const CLIPBOARD_REFUSED = "The clipboard isn't available here: select the code and copy it"
 function embedCopied() {
@@ -1037,7 +1053,9 @@ const tool =
     <EmbedDialog
       v-if="embed"
       :title="props.record.title"
-      :page="embed.page"
+      v-model:playback="embedPlayback"
+      :page="embedPage"
+      :animated="schedule.timings.length > 0"
       :theme="embed.theme"
       :busy="exporting"
       @theme="openEmbed"
